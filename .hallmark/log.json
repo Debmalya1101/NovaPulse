@@ -1,0 +1,14 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "theme": "Ribbon",
+  "signature": "the response reading as levels",
+  "waived": [
+   "37"
+  ],
+  "prompt": "NovaPulse API client redesigned to Ribbon",
+  "date": "2026-11-27"
+ }
+]

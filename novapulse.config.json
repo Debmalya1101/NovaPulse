@@ -1,0 +1,7 @@
+{
+  "$comment": "NovaPulse central configuration. apiDetailsDir is the ONLY place the API-details folder is defined. Environment variables like %USERPROFILE% and a leading ~ are expanded.",
+  "apiDetailsDir": "C:\\Users\\debmalya_dutta\\Downloads\\API Test",
+  "dataDir": "",
+  "watchApiDir": true,
+  "requestTimeoutMs": 1800000
+}

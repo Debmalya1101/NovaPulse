@@ -1,0 +1,71 @@
+
+PASS  app boots
+PASS  collections loaded from API folder
+PASS  all 169 requests in the API folder loaded
+PASS  unparseable file reported, not loaded
+PASS  tokens, tailwind + fonts offline
+PASS  browsing requests does not modify collection files
+PASS  broken.json untouched
+PASS  request sent, 200 OK
+PASS  pre-script variable used in URL and body
+PASS  global header applied, env-scoped header filtered
+PASS  custom auth prefix
+PASS  post-script tests pass
+PASS  post-script sets collection variable
+PASS  scripts are sandboxed (no app API, no parent, no require)
+PASS  new request written to collection file
+PASS  auth prefix persisted via _novapulse
+PASS  state.json written with global headers
+PASS  header values with quotes survive re-render
+PASS  form-data file upload
+PASS  binary response auto-saved to Downloads
+PASS  request can be stopped
+PASS  connection error shown (http:// assumed for localhost)
+PASS  request timeout reported
+PASS  requests run concurrently in separate response tabs
+PASS  switching request tab shows its response tab + busy state
+PASS  slow request completes in its own tab
+PASS  clicking a response tab shows that response
+PASS  re-sending reuses the same response tab
+PASS  response tab can be closed
+PASS  SSE stream receives events incl. named + CRLF events
+PASS  MCP connect (streamable HTTP) + tool list
+PASS  MCP server strings are escaped (no XSS)
+PASS  MCP tool execution from sidebar
+PASS  MCP Call request (SSE-framed response) with variables
+PASS  MCP SSE transport (endpoint event + responses on stream)
+PASS  variables modal keeps typed values when adding rows
+PASS  path variable + collection variable in URL
+PASS  auth inherited from the collection
+PASS  folder pre-script runs before the request
+PASS  folder post-script tests run
+PASS  inherit panel names the source
+PASS  folder/collection settings saved as standard Postman fields
+PASS  pm.sendRequest works (await and callback)
+PASS  endless-loop script is stopped, app stays responsive
+PASS  large response shown as plain text with a note
+PASS  response text search finds and highlights matches
+PASS  JSONPath filter
+PASS  responses above the size limit are refused
+PASS  copy as cURL
+PASS  imported cURL request sends the same request
+PASS  request history is recorded and listed
+PASS  history entry can be re-sent
+PASS  response tabs can be restored
+PASS  Postman environment import
+PASS  settings saved to the config file
+PASS  self-signed certificate allow-list applied
+PASS  unsafe-port change asks for a restart
+PASS  keyboard shortcuts (F1 help, Esc, Ctrl+H)
+PASS  new collection creates a file
+PASS  renaming a collection renames its file
+PASS  deleting a collection removes its file (Recycle Bin)
+PASS  root drop of a request is rejected
+PASS  external file edits are reloaded
+PASS  conflict dialog shown; "Keep mine" writes the app version
+PASS  "Use disk version" keeps the external edit
+PASS  save indicator shows saved state
+PASS  closing the window flushes state
+PASS  history and response tabs saved to the data folder
+
+68/68 checks passed. Artifacts: C:\My-WorkSpace\NovaPulse-Desktop\test\e2e\.tmp\run-1795802776312

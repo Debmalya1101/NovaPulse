@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>NovaPulse</title>
+  <!-- Console tokens: paper-2 tile, ink route, accent = the request node, cool = the response node and its pulse. Rendered to icon.png by scripts/build-icon.js. -->
+  <rect x="64" y="64" width="896" height="896" rx="208" style="fill:oklch(21% 0.009 250);stroke:oklch(42% 0.012 250);stroke-width:8"/>
+  <circle cx="686" cy="332" r="208" fill="none" stroke-width="14" style="stroke:oklch(40% 0.06 245)"/>
+  <circle cx="686" cy="332" r="144" fill="none" stroke-width="18" style="stroke:oklch(58% 0.1 245)"/>
+  <path d="M338 692 L338 332 L686 692 L686 332" fill="none" stroke-width="84" stroke-linejoin="round" style="stroke:oklch(95% 0.005 250)"/>
+  <circle cx="686" cy="332" r="76" style="fill:oklch(77% 0.12 245)"/>
+  <circle cx="338" cy="692" r="76" style="fill:oklch(82% 0.15 80)"/>
+</svg>

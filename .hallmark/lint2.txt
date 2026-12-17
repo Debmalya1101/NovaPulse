@@ -1,0 +1,58 @@
+src\renderer\vendor\codemirror\codemirror.css
+  FAIL 7a :7 pure #000: color: black (.CodeMirror) | fix: Tint the base toward the anchor hue
+  FAIL 7a :22 pure #fff: background-color: white (.CodeMirror-scrollbar-filler, .CodeMirror-gutter-filler)
+  FAIL 7a :41 pure #000: color: black (.CodeMirror-guttermarker)
+  FAIL 7a :155 pure #fff: background: white (.CodeMirror)
+  FAIL 24a :14 padding: 4px 0 on .CodeMirror-lines where --space-2xs exists | fix: Use var(--space-2xs)
+  FAIL 24a :18 padding: 0 4px on .CodeMirror pre.CodeMirror-line… where --space-2xs exists
+  FAIL 48 :28 colour literal #ddd outside tokens (border-right on .CodeMirror-gutters) | fix: Lift the value into the token block
+  FAIL 48 :29 colour literal #f7f7f7 outside tokens (background-color on .CodeMirror-gutters)
+  FAIL 48 :37 colour literal #999 outside tokens (color on .CodeMirror-linenumber)
+  FAIL 48 :42 colour literal #999 outside tokens (color on .CodeMirror-guttermarker-subt…)
+  FAIL 48 :58 colour literal #7e7 outside tokens (background on .cm-fat-cursor .CodeMirror-cu…)
+  FAIL 48 :97 colour literal #ccc outside tokens (border-left on .CodeMirror-ruler)
+  FAIL 48 :105 colour literal #090 outside tokens (color on .cm-s-default .cm-quote)
+  FAIL 48 :106 colour literal #d44 outside tokens (color on .cm-negative)
+  FAIL 48 :107 colour literal #292 outside tokens (color on .cm-positive)
+  FAIL 48 :113 colour literal #708 outside tokens (color on .cm-s-default .cm-keyword)
+  FAIL 48 :114 colour literal #219 outside tokens (color on .cm-s-default .cm-atom)
+  FAIL 48 :115 colour literal #164 outside tokens (color on .cm-s-default .cm-number)
+  FAIL 48 :116 colour literal #00f outside tokens (color on .cm-s-default .cm-def)
+  FAIL 48 :121 colour literal #05a outside tokens (color on .cm-s-default .cm-variable-2)
+  FAIL 48 :122 colour literal #085 outside tokens (color on .cm-s-default .cm-variable-3,…)
+  FAIL 48 :123 colour literal #a50 outside tokens (color on .cm-s-default .cm-comment)
+  FAIL 48 :124 colour literal #a11 outside tokens (color on .cm-s-default .cm-string)
+  FAIL 48 :125 colour literal #f50 outside tokens (color on .cm-s-default .cm-string-2)
+  FAIL 48 :126 colour literal #555 outside tokens (color on .cm-s-default .cm-meta)
+  FAIL 48 :127 colour literal #555 outside tokens (color on .cm-s-default .cm-qualifier)
+  FAIL 48 :128 colour literal #30a outside tokens (color on .cm-s-default .cm-builtin)
+  FAIL 48 :129 colour literal #997 outside tokens (color on .cm-s-default .cm-bracket)
+  FAIL 48 :130 colour literal #170 outside tokens (color on .cm-s-default .cm-tag)
+  FAIL 48 :131 colour literal #00c outside tokens (color on .cm-s-default .cm-attribute)
+  FAIL 48 :132 colour literal #999 outside tokens (color on .cm-s-default .cm-hr)
+  FAIL 48 :133 colour literal #00c outside tokens (color on .cm-s-default .cm-link)
+  FAIL 48 :135 colour literal #f00 outside tokens (color on .cm-s-default .cm-error)
+  FAIL 48 :136 colour literal #f00 outside tokens (color on .cm-invalidchar)
+  FAIL 48 :142 colour literal #0b0 outside tokens (color on div.CodeMirror span.CodeMirro…)
+  FAIL 48 :143 colour literal #a22 outside tokens (color on div.CodeMirror span.CodeMirro…)
+  FAIL 48 :144 colour literal rgba(255, 150, 0, .3) outside tokens (background on .CodeMirror-matchingtag)
+  FAIL 48 :145 colour literal #e8f2ff outside tokens (background on .CodeMirror-activeline-backgr…)
+  FAIL 48 :319 colour literal #d9d9d9 outside tokens (background on .CodeMirror-selected)
+  FAIL 48 :320 colour literal #d7d4f0 outside tokens (background on .CodeMirror-focused .CodeMirr…)
+  FAIL 48 :322 colour literal #d7d4f0 outside tokens (background on .CodeMirror-line::selection, …)
+  FAIL 48 :323 colour literal #d7d4f0 outside tokens (background on .CodeMirror-line::-moz-select…)
+  FAIL 48 :326 colour literal #ffa outside tokens (background-color on .cm-searching)
+  FAIL 48 :327 colour literal rgba(255, 255, 0, .4) outside tokens (background-color on .cm-searching)
+  REFLEX 24b :34 padding: 0 3px 0 5px (off the 4px scale) on .CodeMirror-linenumber | fix: Use the 4px spacing scale
+  REFLEX 24b :162 margin-bottom: -50px (off the 4px scale) on .CodeMirror-scroll
+  REFLEX 24b :162 margin-right: -50px (off the 4px scale) on .CodeMirror-scroll
+  REFLEX 24b :163 padding-bottom: 50px (off the 4px scale) on .CodeMirror-scroll
+  REFLEX 24b :210 margin-bottom: -50px (off the 4px scale) on .CodeMirror-gutter
+src\renderer\styles.css
+  WAIVED 37 :208 4 font families: jetbrains mono, material symbols outlined, instrument s…
+  DISMISSED F7 :45 the pill radius on 12 non-control selectors (.cluster, .v-resizer, .resizer, .inp)
+src\renderer\vendor\tailwind.css
+  DISMISSED 3 :1 3 equal icon-tile columns on .grid-cols-3
+src\renderer\index.html
+  DISMISSED 30b :1 icon libraries mixed: material + bootstrap-icons
+sloplint: 44 FAIL, 5 REFLEX, 0 WARN, 1 WAIVED, 3 DISMISSED across 4 file(s).

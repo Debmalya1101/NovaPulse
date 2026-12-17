@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NovaPulse ⚡ API & MCP Client</title>
+    <link rel="stylesheet" href="vendor/fonts.css">
+    <link rel="stylesheet" href="vendor/tailwind.css">
+    <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+    <link rel="stylesheet" href="vendor/codemirror/dracula.css">
+    <link rel="stylesheet" href="styles.css">
+    <script src="vendor/codemirror/codemirror.js"></script>
+    <script src="vendor/codemirror/javascript.js"></script>
+</head>
+<body class="bg-[#0a0715] text-gray-200 h-screen flex flex-col overflow-hidden">
+
+<div id="toastBox" class="fixed top-4 right-4 z-[60] flex flex-col gap-2"></div>
+<div id="ctxMenu" class="ctx-menu hidden glass border border-surface-400 rounded-xl shadow-2xl py-1 min-w-52"></div>
+
+<!-- ======= MODALS ======= -->
+
+<!-- Generic prompt / confirm dialog (window.prompt is not supported in Electron) -->
+<div id="dlgModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[440px] glow">
+    <h3 id="dlgTitle" class="text-lg font-semibold nova-text mb-2"></h3>
+    <p id="dlgMsg" class="text-sm text-gray-400 mb-4 whitespace-pre-wrap break-words"></p>
+    <input type="text" id="dlgInp" class="w-full inp rounded-xl px-4 py-2.5 text-sm mb-5 hidden">
+    <div class="flex justify-end gap-2"><button id="dlgCancel" class="px-4 py-2 rounded-xl text-sm border border-surface-400 hover:bg-surface-300">Cancel</button><button id="dlgOk" class="nova-gradient text-white px-5 py-2 rounded-xl text-sm font-semibold">OK</button></div>
+</div></div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[640px] max-h-[85vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-4">
+        <div><h3 class="text-lg font-semibold nova-text">🛠️ Settings</h3><p class="text-xs text-gray-500 mt-1">Saved to <code id="setCfgPath" class="mono bg-surface-300 px-1.5 rounded text-nova-300 break-all"></code></p></div>
+        <button onclick="closeM('settingsModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button>
+    </div>
+    <div class="grid grid-cols-2 gap-4 text-sm">
+        <label class="block"><span class="text-gray-300 font-medium">Request timeout (minutes)</span><input type="number" min="0.1" step="any" id="setTimeout" class="w-full inp rounded-lg px-3 py-2 mt-1 mono"></label>
+        <label class="block"><span class="text-gray-300 font-medium">Max response size (MB)</span><input type="number" min="1" id="setMaxResp" class="w-full inp rounded-lg px-3 py-2 mt-1 mono"></label>
+        <label class="block"><span class="text-gray-300 font-medium">Script busy limit (seconds)</span><input type="number" min="1" id="setScriptTimeout" class="w-full inp rounded-lg px-3 py-2 mt-1 mono"><span class="text-[11px] text-gray-500">A script that blocks this long (e.g. an endless loop) is stopped.</span></label>
+        <label class="block"><span class="text-gray-300 font-medium">Response tabs to keep</span><input type="number" min="1" id="setMaxTabs" class="w-full inp rounded-lg px-3 py-2 mt-1 mono"><span class="text-[11px] text-gray-500">Oldest finished tabs are closed beyond this.</span></label>
+        <label class="block"><span class="text-gray-300 font-medium">History entries to keep</span><input type="number" min="0" id="setHistory" class="w-full inp rounded-lg px-3 py-2 mt-1 mono"><span class="text-[11px] text-gray-500">0 turns history off.</span></label>
+        <div class="space-y-2 pt-6">
+            <label class="flex items-center gap-2"><input type="checkbox" id="setRestore" class="accent-nova-500">Restore response tabs after restart</label>
+            <label class="flex items-center gap-2"><input type="checkbox" id="setWatch" class="accent-nova-500">Reload collections changed on disk</label>
+        </div>
+        <label class="block col-span-2"><span class="text-gray-300 font-medium">Allow self-signed / invalid HTTPS certificates for these hosts</span>
+            <textarea id="setInsecure" class="w-full inp rounded-lg p-3 mt-1 mono text-sm h-20 resize-none" placeholder="localhost&#10;*.dev.local&#10;10.0.0.5"></textarea>
+            <span class="text-[11px] text-gray-500">One host per line; <span class="mono">*.example.com</span> matches sub-domains. Certificate checks stay on for every other host.</span></label>
+        <label class="block col-span-2"><span class="text-gray-300 font-medium">Allow Chromium-blocked (“unsafe”) ports</span>
+            <input type="text" id="setPorts" class="w-full inp rounded-lg px-3 py-2 mt-1 mono" placeholder="6000, 6665">
+            <span class="text-[11px] text-gray-500">Comma separated. Needs a restart.</span></label>
+    </div>
+    <div class="mt-5 flex justify-end gap-2"><button onclick="closeM('settingsModal')" class="px-4 py-2 rounded-xl text-sm border border-surface-400 hover:bg-surface-300">Cancel</button><button onclick="saveSettings()" class="nova-gradient text-white rounded-xl px-6 py-2 text-sm font-semibold">Save</button></div>
+</div></div>
+
+<!-- Keyboard Shortcuts Modal -->
+<div id="kbdModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[520px] max-h-[85vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-4"><h3 class="text-lg font-semibold nova-text">⌨️ Keyboard Shortcuts</h3><button onclick="closeM('kbdModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button></div>
+    <table class="w-full text-sm"><tbody id="kbdList"></tbody></table>
+</div></div>
+
+<!-- Folder / Collection Settings Modal -->
+<div id="folderModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[720px] max-h-[85vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-2">
+        <div><h3 class="text-lg font-semibold nova-text" id="fsTitle">Folder settings</h3><p class="text-xs text-gray-500 mt-1">Applies to every request inside. Saved in the collection file (standard Postman fields).</p></div>
+        <button onclick="closeM('folderModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button>
+    </div>
+    <div class="border-b sb flex mt-3">
+        <button class="px-4 py-2 text-sm tab-active" data-fs="auth" onclick="swFsTab(this)">Auth</button>
+        <button class="px-4 py-2 text-sm text-gray-400" data-fs="pre" onclick="swFsTab(this)">Pre-Script</button>
+        <button class="px-4 py-2 text-sm text-gray-400" data-fs="test" onclick="swFsTab(this)">Post-Script</button>
+        <button class="px-4 py-2 text-sm text-gray-400" data-fs="vars" id="fsVarsBtn" onclick="swFsTab(this)">Variables</button>
+    </div>
+    <div id="fs-auth" class="pt-4 space-y-3">
+        <div id="fsAuthNote" class="hidden text-xs text-yellow-400"></div>
+        <label class="block text-sm"><span class="text-gray-300 font-medium">Type</span>
+            <select id="fsAType" class="w-full inp rounded-lg px-3 py-2 mt-1 text-sm" onchange="swFsAuth()">
+                <option value="inherit">Inherit from parent</option><option value="none">No auth</option><option value="bearer">Token Auth</option><option value="basic">Basic</option><option value="apikey">API Key</option>
+            </select></label>
+        <div id="fsBearer" class="hidden grid grid-cols-3 gap-3 text-sm">
+            <label><span class="text-gray-400">Prefix</span><input id="fsPrefix" list="prefixList" class="w-full inp rounded-lg px-3 py-2 mt-1 mono"></label>
+            <label class="col-span-2"><span class="text-gray-400">Token</span><input id="fsTok" class="w-full inp rounded-lg px-3 py-2 mt-1 mono" placeholder="{{TOKEN}}"></label>
+            <label class="col-span-3"><span class="text-gray-400">Header name</span><input id="fsHdr" class="w-full inp rounded-lg px-3 py-2 mt-1 mono" placeholder="Authorization"></label>
+            <datalist id="prefixList"><option value="Bearer"><option value="Token"><option value="ZenApiKey"><option value="ApiKey"><option value="JWT"></datalist>
+        </div>
+        <div id="fsBasic" class="hidden grid grid-cols-2 gap-3 text-sm">
+            <label><span class="text-gray-400">Username</span><input id="fsUser" class="w-full inp rounded-lg px-3 py-2 mt-1"></label>
+            <label><span class="text-gray-400">Password</span><input id="fsPass" type="password" class="w-full inp rounded-lg px-3 py-2 mt-1"></label>
+        </div>
+        <div id="fsKey" class="hidden grid grid-cols-3 gap-3 text-sm">
+            <label><span class="text-gray-400">Key</span><input id="fsAkN" class="w-full inp rounded-lg px-3 py-2 mt-1" placeholder="X-API-Key"></label>
+            <label><span class="text-gray-400">Value</span><input id="fsAkV" class="w-full inp rounded-lg px-3 py-2 mt-1 mono"></label>
+            <label><span class="text-gray-400">In</span><select id="fsAkI" class="w-full inp rounded-lg px-3 py-2 mt-1"><option value="header">Header</option><option value="query">Query</option></select></label>
+        </div>
+    </div>
+    <div id="fs-pre" class="pt-4 hidden"><p class="text-xs text-gray-500 mb-2">Runs before every request inside (outermost folder first), then the request's own pre-script.</p><textarea id="fsPre" class="w-full inp rounded-xl p-3 text-sm mono h-56" spellcheck="false"></textarea></div>
+    <div id="fs-test" class="pt-4 hidden"><p class="text-xs text-gray-500 mb-2">Runs after every response inside (outermost folder first), then the request's own post-script.</p><textarea id="fsTest" class="w-full inp rounded-xl p-3 text-sm mono h-56" spellcheck="false"></textarea></div>
+    <div id="fs-vars" class="pt-4 hidden"><p class="text-xs text-gray-500 mb-2">Collection variables (initial values stored in the file). Global and environment variables with the same name take precedence.</p><div id="fsVarList" class="space-y-2"></div><button onclick="addFsVar()" class="text-nova-400 text-sm mt-2">+ Add Variable</button></div>
+    <div class="mt-5 flex justify-end gap-2"><button onclick="closeM('folderModal')" class="px-4 py-2 rounded-xl text-sm border border-surface-400 hover:bg-surface-300">Cancel</button><button onclick="saveFolderSettings()" class="nova-gradient text-white rounded-xl px-6 py-2 text-sm font-semibold">Save</button></div>
+</div></div>
+
+<!-- Import Modal -->
+<div id="importModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[620px] max-h-[80vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-5"><h3 class="text-lg font-semibold nova-text">Import</h3><button onclick="closeM('importModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button></div>
+    <div class="space-y-4">
+        <div class="border-2 border-dashed border-surface-400 rounded-xl p-8 text-center hover:border-nova-500 cursor-pointer" onclick="$('impFile').click()">
+            <div class="text-4xl mb-3">📁</div><p class="text-gray-400 text-sm">Click to browse: Postman collection or environment, NovaPulse workspace</p>
+            <p class="text-gray-500 text-xs mt-1">Imported collections are saved as new files in the API details folder</p>
+            <input type="file" id="impFile" accept=".json" class="hidden" onchange="handleImpFile(event)">
+        </div>
+        <textarea id="impText" class="w-full inp rounded-xl p-4 text-sm mono h-28 resize-none" placeholder="Or paste JSON or a curl command..."></textarea>
+        <button onclick="impFromText()" class="w-full nova-gradient text-white rounded-xl py-2.5 font-semibold">Import</button>
+    </div>
+</div></div>
+
+<!-- API Details Folder Modal -->
+<div id="apiDirModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[680px] max-h-[80vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-2">
+        <div>
+            <h3 class="text-lg font-semibold nova-text">📂 API Details Folder</h3>
+            <p class="text-xs text-gray-500 mt-1">Collections are read from and saved to this folder as Postman v2.1 JSON files (one file per collection). Changes are saved automatically.</p>
+        </div>
+        <button onclick="closeM('apiDirModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button>
+    </div>
+    <div class="mt-4 space-y-3">
+        <div class="text-xs uppercase tracking-wider text-gray-500">Current folder</div>
+        <div id="apiDirPath" class="inp rounded-xl px-4 py-2.5 text-sm mono break-all"></div>
+        <div id="apiDirStatus" class="text-xs text-gray-400 space-y-1"></div>
+        <div class="text-xs text-gray-500">Configured in <code id="cfgPath" class="mono bg-surface-300 px-1.5 rounded text-nova-300 break-all"></code> (<span class="mono">apiDetailsDir</span>)</div>
+    </div>
+    <div class="mt-5 flex flex-wrap gap-2 justify-end">
+        <button onclick="showConfigFile()" class="bg-surface-300 border border-surface-400 text-gray-300 rounded-xl px-4 py-2 text-sm hover:bg-surface-400">⚙️ Show Config File</button>
+        <button onclick="openApiDir()" class="bg-surface-300 border border-surface-400 text-gray-300 rounded-xl px-4 py-2 text-sm hover:bg-surface-400">🗂️ Open in Explorer</button>
+        <button onclick="reloadFromDisk()" class="bg-surface-300 border border-surface-400 text-gray-300 rounded-xl px-4 py-2 text-sm hover:bg-surface-400">🔄 Reload from Disk</button>
+        <button onclick="chooseApiDir()" class="nova-gradient text-white rounded-xl px-5 py-2 text-sm font-semibold">Change Folder…</button>
+    </div>
+</div></div>
+
+<!-- Variables Modal -->
+<div id="varsModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[720px] max-h-[80vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-5"><h3 class="text-lg font-semibold nova-text">⚙️ Variables</h3><button onclick="closeM('varsModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button></div>
+    <div class="flex gap-2 mb-4">
+        <select id="envSel" class="inp rounded-lg px-3 py-2 text-sm flex-1" onchange="switchEnv()"></select>
+        <button onclick="addEnv()" class="bg-green-600/20 text-green-400 border border-green-600/30 px-3 py-2 rounded-lg text-sm">+ New</button>
+        <button onclick="delEnv()" class="bg-red-600/20 text-red-400 border border-red-600/30 px-3 py-2 rounded-lg text-sm">🗑️</button>
+        <button onclick="$('envImpFile').click()" title="Import a Postman environment or globals file" class="bg-surface-300 border border-surface-400 px-3 py-2 rounded-lg text-sm">📥 Import</button>
+        <button onclick="exportEnv('environment')" title="Export this environment (Postman format)" class="bg-surface-300 border border-surface-400 px-3 py-2 rounded-lg text-sm">📤 Export</button>
+        <input type="file" id="envImpFile" accept=".json" class="hidden" onchange="handleImpFile(event)">
+    </div>
+    <div class="text-xs uppercase tracking-wider text-gray-500 mb-2">Environment Variables</div>
+    <div id="varList" class="space-y-2"></div>
+    <button onclick="addVar()" class="text-nova-400 text-sm mt-2">+ Add Variable</button>
+    <div class="h-px bg-surface-400/50 my-5"></div>
+    <div class="flex items-center justify-between mb-2">
+        <div class="text-xs uppercase tracking-wider text-gray-500">Global / Collection Variables</div>
+        <div class="text-[11px] text-gray-500">Used by pm.collectionVariables and pm.globals · <button onclick="exportEnv('globals')" class="text-nova-400 hover:text-nova-300">📤 Export globals</button></div>
+    </div>
+    <div id="gVarList" class="space-y-2"></div>
+    <button onclick="addGVar()" class="text-nova-400 text-sm mt-2">+ Add Global Variable</button>
+    <div class="mt-5 flex justify-end"><button onclick="saveVars();closeM('varsModal')" class="nova-gradient text-white rounded-xl px-6 py-2 text-sm font-semibold">Save</button></div>
+</div></div>
+
+<!-- Global Headers Modal -->
+<div id="ghModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[800px] max-h-[80vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-2">
+        <div>
+            <h3 class="text-lg font-semibold nova-text">🌐 Global Headers</h3>
+            <p class="text-xs text-gray-500 mt-1">These headers are automatically added to <strong>every request</strong>. Per-request headers override globals with the same key. Scope "Env: …" applies a header only while that environment is active.</p>
+        </div>
+        <button onclick="closeM('ghModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button>
+    </div>
+    <div class="mt-4 space-y-3">
+        <!-- Quick presets -->
+        <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-gray-500">Quick add:</span>
+            <button onclick="addGH('Content-Type','application/json')" class="text-[11px] bg-surface-300 border border-surface-400 rounded-lg px-2 py-1 hover:bg-surface-400 transition-colors">Content-Type: JSON</button>
+            <button onclick="addGH('Accept','application/json')" class="text-[11px] bg-surface-300 border border-surface-400 rounded-lg px-2 py-1 hover:bg-surface-400 transition-colors">Accept: JSON</button>
+            <button onclick="addGH('X-Requested-With','XMLHttpRequest')" class="text-[11px] bg-surface-300 border border-surface-400 rounded-lg px-2 py-1 hover:bg-surface-400 transition-colors">X-Requested-With</button>
+            <button onclick="addGH('Cache-Control','no-cache')" class="text-[11px] bg-surface-300 border border-surface-400 rounded-lg px-2 py-1 hover:bg-surface-400 transition-colors">Cache-Control</button>
+        </div>
+
+        <!-- Header rows -->
+        <div class="border border-surface-400/50 rounded-xl overflow-hidden">
+            <div class="flex items-center gap-3 px-4 py-2 bg-surface-200/50 text-xs text-gray-400 font-medium border-b border-surface-400/50">
+                <div class="w-8">On</div>
+                <div class="flex-1">Header Name</div>
+                <div class="flex-1">Value</div>
+                <div class="w-32">Scope</div>
+                <div class="w-8"></div>
+            </div>
+            <div id="ghList" class="divide-y divide-surface-400/30"></div>
+        </div>
+        <button onclick="addGH()" class="text-nova-400 text-sm flex items-center gap-1">+ Add Header</button>
+    </div>
+    <div class="mt-5 flex justify-between items-center">
+        <div class="text-xs text-gray-500"><span id="ghCount">0</span> global headers active</div>
+        <div class="flex gap-2">
+            <button onclick="exportGH()" class="bg-surface-300 border border-surface-400 text-gray-300 rounded-xl px-4 py-2 text-sm hover:bg-surface-400 transition-colors">📋 Copy as JSON</button>
+            <button onclick="saveGH();closeM('ghModal')" class="nova-gradient text-white rounded-xl px-6 py-2 text-sm font-semibold">Save</button>
+        </div>
+    </div>
+</div></div>
+
+<!-- Rename Modal -->
+<div id="renModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[420px] glow">
+    <h3 class="text-lg font-semibold nova-text mb-4">Rename</h3>
+    <input type="text" id="renInp" class="w-full inp rounded-xl px-4 py-2.5 text-sm mb-5" onkeydown="if(event.key==='Enter')doRename()">
+    <div class="flex justify-end gap-2"><button onclick="closeM('renModal')" class="px-4 py-2 rounded-xl text-sm border border-surface-400 hover:bg-surface-300">Cancel</button><button onclick="doRename()" class="nova-gradient text-white px-5 py-2 rounded-xl text-sm font-semibold">Save</button></div>
+</div></div>
+
+<!-- MCP Connect Modal -->
+<div id="mcpModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[600px] max-h-[85vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-5"><h3 class="text-lg font-semibold nova-text">🔌 MCP Server</h3><button onclick="closeM('mcpModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button></div>
+    <div class="space-y-4">
+        <div><label class="block text-sm text-gray-300 mb-1.5 font-medium">Transport</label>
+            <div class="flex gap-3">
+                <label class="flex items-center gap-2 text-sm inp rounded-lg px-4 py-2.5 flex-1 cursor-pointer"><input type="radio" name="mcpTr" value="streamable-http" checked class="accent-nova-500">Streamable HTTP</label>
+                <label class="flex items-center gap-2 text-sm inp rounded-lg px-4 py-2.5 flex-1 cursor-pointer"><input type="radio" name="mcpTr" value="sse" class="accent-nova-500">SSE</label>
+            </div>
+        </div>
+        <div><label class="block text-sm text-gray-300 mb-1.5 font-medium">Server URL</label><input type="text" id="mcpUrl" class="w-full inp rounded-xl px-4 py-2.5 text-sm mono" value="http://localhost:3000"></div>
+        <div><label class="block text-sm text-gray-300 mb-1.5 font-medium">Headers (JSON)</label><textarea id="mcpHdrs" class="w-full inp rounded-xl p-3 text-sm mono h-16 resize-none" placeholder='{"Authorization":"Bearer ..."}'></textarea></div>
+        <div class="flex gap-2">
+            <button onclick="mcpConnect()" class="flex-1 nova-gradient text-white rounded-xl py-2.5 font-semibold">⚡ Connect</button>
+            <button onclick="mcpDisconnect()" class="flex-1 bg-red-600/20 text-red-400 border border-red-600/30 rounded-xl py-2.5 font-semibold">Disconnect</button>
+        </div>
+        <div id="mcpStatus" class="text-sm text-center py-1"></div>
+    </div>
+</div></div>
+
+<!-- MCP Tool Modal -->
+<div id="toolModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center">
+<div class="glass border sb rounded-2xl p-6 w-[650px] max-h-[85vh] overflow-auto glow">
+    <div class="flex justify-between items-center mb-5">
+        <div><h3 class="text-lg font-semibold nova-text" id="toolTitle">Execute</h3><p class="text-sm text-gray-400 mt-1" id="toolDesc"></p></div>
+        <button onclick="closeM('toolModal')" class="text-gray-400 hover:text-white w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-300">✕</button>
+    </div>
+    <div id="toolParams" class="space-y-3 mb-5"></div>
+    <div class="flex gap-2">
+        <button onclick="execTool()" class="flex-1 nova-gradient text-white rounded-xl py-2.5 font-semibold">▶ Execute</button>
+        <button onclick="saveToolAsReq()" class="bg-surface-300 border border-surface-400 rounded-xl px-4 py-2.5 text-sm font-medium">💾 Save</button>
+    </div>
+    <div id="toolResult" class="mt-4 hidden"><div class="text-sm text-gray-400 mb-2 font-medium">Result:</div><pre class="inp rounded-xl p-4 text-sm mono overflow-auto max-h-60 whitespace-pre-wrap" id="toolResultBody"></pre></div>
+</div></div>
+
+<!-- ======= HEADER ======= -->
+<header class="bg-surface-100/80 backdrop-blur-xl border-b sb px-4 py-2 flex items-center justify-between flex-shrink-0">
+    <div class="flex items-center gap-3">
+        <div class="w-8 h-8 nova-gradient rounded-lg flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-nova-500/20">⚡</div>
+        <span class="text-lg font-bold nova-text tracking-tight">NovaPulse</span>
+        <span class="text-[10px] text-gray-400 bg-surface-300 px-1.5 py-0.5 rounded font-medium tracking-wider">v3.1</span>
+        <span class="text-[10px] text-nova-300 bg-nova-600/15 border border-nova-600/25 px-1.5 py-0.5 rounded font-medium">Desktop</span>
+    </div>
+    <div class="flex items-center gap-2">
+        <div id="mcpBadge" class="hidden items-center gap-1.5 bg-surface-300 rounded-lg px-3 py-1.5 text-xs"><span class="w-2 h-2 rounded-full bg-green-400 pulse-dot"></span><span id="mcpBadgeT" class="mono">MCP</span></div>
+        <button onclick="openM('mcpModal')" class="bg-nova-600/20 hover:bg-nova-600/30 border border-nova-600/30 text-nova-300 rounded-lg px-3 py-1.5 text-sm font-medium flex items-center gap-1.5">🔌 MCP</button>
+        <div class="w-px h-6 bg-surface-400"></div>
+        <!-- Global Headers Button -->
+        <button onclick="openGHModal()" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm flex items-center gap-1.5 transition-colors" title="Global Headers">
+            🌐 <span id="ghBadgeCount" class="gh-badge hidden">0</span>
+        </button>
+        <select id="gEnvSel" class="inp rounded-lg px-3 py-1.5 text-sm" title="Active environment" onchange="S.activeEnv=+this.value;onEnvChanged();save()"></select>
+        <button onclick="openVars()" title="Variables" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm">⚙️</button>
+        <button onclick="openApiDirModal()" title="API details folder" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm">📂</button>
+        <button onclick="openM('importModal')" title="Import collection" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm">📥</button>
+        <button onclick="exportColl()" title="Export current collection (Postman v2.1)" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm">📤</button>
+        <button onclick="saveDisk()" title="Save a copy of all collections to a folder" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm">💾</button>
+        <div class="w-px h-6 bg-surface-400"></div>
+        <button onclick="openSettings()" title="Settings (Ctrl+,)" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm">🛠️</button>
+        <button onclick="openShortcuts()" title="Keyboard shortcuts (F1)" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-1.5 text-sm">⌨️</button>
+    </div>
+</header>
+
+<!-- ======= MAIN ======= -->
+<div class="flex flex-1 overflow-hidden">
+<aside class="w-72 bg-surface-100/50 border-r sb flex flex-col flex-shrink-0" id="sidebarAside" style="min-width:180px">
+    <div class="flex text-xs border-b sb">
+        <button id="sbTabCols" onclick="setSbView('collections')" class="sb-tab flex-1 py-2 sb-tab-active">🗂️ Collections</button>
+        <button id="sbTabHist" onclick="setSbView('history')" class="sb-tab flex-1 py-2" title="Ctrl+H">🕘 History</button>
+    </div>
+    <div class="p-3 border-b sb">
+        <input type="text" id="searchInp" placeholder="🔍  Search..." class="w-full inp rounded-lg px-3 py-2 text-sm mb-2" oninput="renderSB();if(sbView==='history')renderHistory()">
+        <div class="flex gap-1" id="sbAddBtns">
+            <button onclick="addReq()" class="flex-1 nova-gradient text-white rounded-lg py-1.5 text-xs font-semibold">+ Request</button>
+            <button onclick="addFolder()" class="flex-1 bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg py-1.5 text-xs">+ Folder</button>
+            <button onclick="addMcpReq()" class="flex-1 bg-nova-600/20 border border-nova-600/30 text-nova-300 rounded-lg py-1.5 text-xs">+ MCP</button>
+        </div>
+        <div class="hidden flex items-center justify-between text-xs text-gray-500" id="histBar"><span id="histCount"></span><button onclick="clearHistory()" class="text-red-400/80 hover:text-red-300">Clear history</button></div>
+    </div>
+    <div id="mcpSide" class="hidden border-b sb p-3">
+        <div class="flex items-center justify-between mb-2"><span class="text-xs font-semibold uppercase tracking-wider text-nova-400">MCP</span><button onclick="mcpRefresh()" class="text-gray-400 hover:text-white text-xs">🔄</button></div>
+        <div id="mcpInfoEl" class="text-xs text-gray-400 mb-2"></div>
+        <div id="mcpCapEl" class="space-y-1 max-h-48 overflow-y-auto"></div>
+    </div>
+    <div id="sb" class="flex-1 overflow-y-auto p-2 space-y-0.5" ondragover="onSbDragOver(event)" ondrop="onSbDrop(event)"></div>
+    <div id="histPanel" class="hidden flex-1 overflow-y-auto p-2 space-y-0.5"></div>
+    <div class="p-3 border-t sb text-xs text-gray-500 flex items-center justify-between gap-2">
+        <div id="collInfo" class="truncate"></div>
+        <button onclick="addCollection()" class="text-nova-400 hover:text-nova-300 flex-shrink-0" title="New collection (new file in the API folder)">+ Collection</button>
+    </div>
+    <div class="px-3 pb-3 -mt-1 text-[11px] text-gray-600 truncate cursor-pointer hover:text-gray-400" id="apiDirLabel" onclick="openApiDirModal()" title="API details folder"></div>
+</aside>
+<div class="v-resizer" id="sideResizer" title="Drag to resize sidebar"></div>
+
+<main class="flex-1 flex flex-col overflow-hidden">
+<div class="flex-1 flex flex-col overflow-hidden" id="mainSplit">
+    <div id="reqTabs" class="flex items-center gap-0.5 px-2 pt-2 overflow-x-auto flex-shrink-0" style="scrollbar-width:thin"></div>
+    <!-- URL Bar -->
+    <div class="p-4 border-b sb flex-shrink-0"><div class="flex gap-2">
+        <select id="mSel" class="inp rounded-lg px-3 py-2.5 text-sm font-bold mono w-32" onchange="updMC();handleMC()">
+            <option value="GET">GET</option><option value="POST">POST</option><option value="PUT">PUT</option><option value="PATCH">PATCH</option><option value="DELETE">DELETE</option><option value="HEAD">HEAD</option><option value="OPTIONS">OPTIONS</option>
+            <optgroup label="── MCP ──"><option value="MCP">MCP Call</option><option value="SSE">SSE Stream</option></optgroup>
+        </select>
+        <input type="text" id="urlInp" placeholder="Enter URL or {{variable}} — or paste a curl command" class="flex-1 inp rounded-lg px-4 py-2.5 text-sm mono" onkeydown="if(event.key==='Enter'&&!event.ctrlKey&&!event.metaKey)sendReq()" oninput="syncPathVarRows()" onpaste="onUrlPaste(event)">
+        <button onclick="copyCurl()" title="Copy as cURL (Ctrl+Shift+C)" class="bg-surface-300 hover:bg-surface-400 border border-surface-400 rounded-lg px-3 py-2.5 text-xs mono text-gray-300">cURL</button>
+        <button onclick="sendReq()" id="sendBtn" class="nova-gradient hover:opacity-90 text-white rounded-lg px-6 py-2.5 font-semibold shadow-lg shadow-nova-500/20 flex items-center gap-2">
+            <span id="sendT">Send</span><span id="sendSp" class="hidden animate-spin">⟳</span>
+        </button>
+        <button id="stopBtn" onclick="stopReq()" class="hidden bg-red-600 text-white rounded-lg px-4 py-2.5 font-semibold">■ Stop</button>
+    </div></div>
+
+    <!-- Tabs -->
+    <div class="border-b sb flex-shrink-0"><div class="flex px-4">
+        <button class="px-4 py-2 text-sm tab-active" data-t="params" onclick="swTab(this)">Params</button>
+        <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-t="headers" onclick="swTab(this)">Headers <span id="ghInheritBadge" class="hidden gh-badge ml-1">+0</span></button>
+        <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-t="body" onclick="swTab(this)">Body</button>
+        <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-t="auth" onclick="swTab(this)">Auth</button>
+        <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-t="pre" onclick="swTab(this)">Pre-Script</button>
+        <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-t="test" onclick="swTab(this)">Post-Script</button>
+        <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200 hidden" data-t="mcpcfg" id="mcpCfgBtn" onclick="swTab(this)"><span class="mcp-badge text-white mr-1">MCP</span> Config</button>
+    </div></div>
+
+    <!-- Tab Panels -->
+    <div class="flex-1 overflow-auto">
+        <div id="tp-params" class="p-4"><div id="pvBox" class="hidden mb-5"><div class="text-sm text-gray-400 mb-2 font-medium">Path Variables <span class="text-xs text-gray-500 font-normal">(from <span class="mono">/:name</span> in the URL)</span></div><div id="pvList" class="space-y-2"></div></div><div class="text-sm text-gray-400 mb-2 font-medium">Query Parameters</div><div id="pList" class="space-y-2"></div><button onclick="addP()" class="text-nova-400 text-sm mt-2">+ Add</button></div>
+
+        <div id="tp-headers" class="p-4 hidden">
+            <!-- Inherited global headers indicator -->
+            <div id="ghInheritBox" class="hidden mb-3 bg-green-900/10 border border-green-600/20 rounded-xl p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium text-green-400 flex items-center gap-1.5">🌐 Inherited Global Headers</span>
+                    <button onclick="openGHModal()" class="text-xs text-nova-400 hover:text-nova-300">Edit Globals →</button>
+                </div>
+                <div id="ghInheritList" class="space-y-1"></div>
+            </div>
+            <div class="text-sm text-gray-400 mb-2 font-medium">Request Headers <span class="text-xs text-gray-500 font-normal">(override globals with same key)</span></div>
+            <div id="hList" class="space-y-2"></div>
+            <button onclick="addH()" class="text-nova-400 text-sm mt-2">+ Add</button>
+        </div>
+
+        <div id="tp-body" class="p-4 hidden">
+            <div class="flex gap-4 mb-3">
+                <label class="flex items-center gap-1.5 text-sm cursor-pointer"><input type="radio" name="bType" value="none" checked onchange="swBT()" class="accent-nova-500">None</label>
+                <label class="flex items-center gap-1.5 text-sm cursor-pointer"><input type="radio" name="bType" value="json" onchange="swBT()" class="accent-nova-500">JSON</label>
+                <label class="flex items-center gap-1.5 text-sm cursor-pointer"><input type="radio" name="bType" value="form-data" onchange="swBT()" class="accent-nova-500">Form Data</label>
+                <label class="flex items-center gap-1.5 text-sm cursor-pointer"><input type="radio" name="bType" value="x-www-form-urlencoded" onchange="swBT()" class="accent-nova-500">URL Encoded</label>
+                <label class="flex items-center gap-1.5 text-sm cursor-pointer"><input type="radio" name="bType" value="raw" onchange="swBT()" class="accent-nova-500">Raw</label>
+            </div>
+            <div id="bNone" class="text-gray-500 text-sm py-8 text-center">No body</div>
+            <div id="bJson" class="hidden"><textarea id="bjEd"></textarea></div>
+            <div id="bFD" class="hidden"><div id="fdList" class="space-y-2"></div><button onclick="addFD()" class="text-nova-400 text-sm mt-2">+ Add</button></div>
+            <div id="bUE" class="hidden"><div id="ueList" class="space-y-2"></div><button onclick="addUE()" class="text-nova-400 text-sm mt-2">+ Add</button></div>
+            <div id="bRaw" class="hidden"><textarea id="brEd"></textarea></div>
+        </div>
+
+        <!-- AUTH with custom prefix support -->
+        <div id="tp-auth" class="p-4 hidden">
+            <div class="flex gap-3 mb-4 flex-wrap">
+                <label class="flex items-center gap-1.5 text-sm inp rounded-lg px-3 py-2 cursor-pointer" title="Use the auth of the parent folder / collection"><input type="radio" name="aType" value="inherit" onchange="swAT()" class="accent-nova-500">Inherit</label>
+                <label class="flex items-center gap-1.5 text-sm inp rounded-lg px-3 py-2 cursor-pointer"><input type="radio" name="aType" value="none" checked onchange="swAT()" class="accent-nova-500">None</label>
+                <label class="flex items-center gap-1.5 text-sm inp rounded-lg px-3 py-2 cursor-pointer"><input type="radio" name="aType" value="bearer" onchange="swAT()" class="accent-nova-500">Token Auth</label>
+                <label class="flex items-center gap-1.5 text-sm inp rounded-lg px-3 py-2 cursor-pointer"><input type="radio" name="aType" value="basic" onchange="swAT()" class="accent-nova-500">Basic</label>
+                <label class="flex items-center gap-1.5 text-sm inp rounded-lg px-3 py-2 cursor-pointer"><input type="radio" name="aType" value="apikey" onchange="swAT()" class="accent-nova-500">API Key</label>
+            </div>
+            <div id="aInherit" class="hidden text-sm py-6 text-center text-gray-400"></div>
+            <div id="aNone" class="text-gray-500 text-sm py-8 text-center">No auth</div>
+
+            <!-- Token Auth (Bearer / Custom Prefix) -->
+            <div id="aBearer" class="hidden space-y-4">
+                <div>
+                    <label class="block text-sm text-gray-300 mb-2 font-medium">Authorization Prefix</label>
+                    <div class="flex gap-2 flex-wrap mb-3">
+                        <button onclick="setAuthPrefix('Bearer')" class="auth-prefix-pill active border" data-prefix="Bearer">Bearer</button>
+                        <button onclick="setAuthPrefix('Token')" class="auth-prefix-pill border" data-prefix="Token">Token</button>
+                        <button onclick="setAuthPrefix('ZenApiKey')" class="auth-prefix-pill border" data-prefix="ZenApiKey">ZenApiKey</button>
+                        <button onclick="setAuthPrefix('ApiKey')" class="auth-prefix-pill border" data-prefix="ApiKey">ApiKey</button>
+                        <button onclick="setAuthPrefix('JWT')" class="auth-prefix-pill border" data-prefix="JWT">JWT</button>
+                        <button onclick="setAuthPrefix('')" class="auth-prefix-pill border" data-prefix="">(No prefix)</button>
+                    </div>
+                    <div class="flex gap-2 items-center">
+                        <label class="text-xs text-gray-500 flex-shrink-0">Custom:</label>
+                        <input type="text" id="authPrefix" class="inp rounded-lg px-3 py-1.5 text-sm mono w-40" value="Bearer" placeholder="Bearer" oninput="updateAuthPrefixPills()">
+                        <div class="flex-1 flex items-center gap-2 text-xs text-gray-500">
+                            <span>Preview:</span>
+                            <code id="authPreview" class="bg-surface-300 px-2 py-1 rounded mono text-nova-300 truncate max-w-xs">Authorization: Bearer &lt;token&gt;</code>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-300 mb-1 font-medium">Token Value</label>
+                    <input type="text" id="aTok" class="w-full inp rounded-lg px-3 py-2 text-sm mono" placeholder="{{token}} or paste token" oninput="updateAuthPreview()">
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-300 mb-1 font-medium">Header Name</label>
+                    <input type="text" id="authHeaderName" class="w-full inp rounded-lg px-3 py-2 text-sm mono" value="Authorization" placeholder="Authorization" oninput="updateAuthPreview()">
+                    <p class="text-xs text-gray-500 mt-1">Usually "Authorization" — change for custom header names like "X-Auth-Token"</p>
+                </div>
+            </div>
+
+            <div id="aBasic" class="hidden space-y-3"><div><label class="block text-sm text-gray-300 mb-1">Username</label><input type="text" id="aUser" class="w-full inp rounded-lg px-3 py-2 text-sm"></div><div><label class="block text-sm text-gray-300 mb-1">Password</label><input type="password" id="aPass" class="w-full inp rounded-lg px-3 py-2 text-sm"></div></div>
+            <div id="aKey" class="hidden space-y-3"><div><label class="block text-sm text-gray-300 mb-1">Key</label><input type="text" id="akN" class="w-full inp rounded-lg px-3 py-2 text-sm" placeholder="X-API-Key"></div><div><label class="block text-sm text-gray-300 mb-1">Value</label><input type="text" id="akV" class="w-full inp rounded-lg px-3 py-2 text-sm mono"></div><div><label class="block text-sm text-gray-300 mb-1">In</label><select id="akI" class="inp rounded-lg px-3 py-2 text-sm"><option value="header">Header</option><option value="query">Query</option></select></div></div>
+        </div>
+
+        <div id="tp-pre" class="p-4 hidden"><div class="text-sm text-gray-400 mb-1 font-medium">Pre-request Script</div><p class="text-xs text-gray-500 mb-3"><code class="bg-surface-300 px-1.5 rounded mono text-nova-300">pm.variables.set/get</code> · <code class="bg-surface-300 px-1.5 rounded mono text-nova-300">pm.globals</code> · <code class="bg-surface-300 px-1.5 rounded mono text-nova-300">console.log</code> <span class="text-gray-600">· runs in an isolated sandbox</span></p><textarea id="preEd"></textarea></div>
+        <div id="tp-test" class="p-4 hidden"><div class="text-sm text-gray-400 mb-1 font-medium">Post-response Script</div><p class="text-xs text-gray-500 mb-3"><code class="bg-surface-300 px-1.5 rounded mono text-nova-300">pm.response.json()</code> · <code class="bg-surface-300 px-1.5 rounded mono text-nova-300">.code</code> · <code class="bg-surface-300 px-1.5 rounded mono text-nova-300">pm.test()</code> · <code class="bg-surface-300 px-1.5 rounded mono text-nova-300">pm.expect()</code></p><textarea id="testEd"></textarea></div>
+        <div id="tp-mcpcfg" class="p-4 hidden">
+            <div class="space-y-4">
+                <div><label class="block text-sm text-gray-300 mb-1.5 font-medium">MCP Method</label><select id="mcpMSel" class="w-full inp rounded-lg px-3 py-2 text-sm mono" onchange="$('mcpCustDiv').classList.toggle('hidden',this.value!=='custom')">
+                    <optgroup label="Lifecycle"><option value="initialize">initialize</option><option value="ping">ping</option></optgroup>
+                    <optgroup label="Tools"><option value="tools/list">tools/list</option><option value="tools/call" selected>tools/call</option></optgroup>
+                    <optgroup label="Resources"><option value="resources/list">resources/list</option><option value="resources/read">resources/read</option></optgroup>
+                    <optgroup label="Prompts"><option value="prompts/list">prompts/list</option><option value="prompts/get">prompts/get</option></optgroup>
+                    <optgroup label="Custom"><option value="custom">Custom...</option></optgroup>
+                </select></div>
+                <div id="mcpCustDiv" class="hidden"><input type="text" id="mcpCustM" class="w-full inp rounded-lg px-3 py-2 text-sm mono" placeholder="method/name"></div>
+                <div><label class="block text-sm text-gray-300 mb-1.5 font-medium">Params (JSON)</label><textarea id="mcpPEd"></textarea></div>
+                <div><label class="block text-sm text-gray-300 mb-1.5">Request ID</label><div class="flex gap-2"><input type="text" id="mcpRId" class="flex-1 inp rounded-lg px-3 py-2 text-sm mono" value="1"><button onclick="$('mcpRId').value=Math.floor(Math.random()*1e5)" class="bg-surface-300 border border-surface-400 rounded-lg px-3 text-xs">Rand</button></div></div>
+                <div class="bg-surface-100 border sb rounded-xl p-4"><div class="text-xs text-gray-400 mb-2 font-medium uppercase tracking-wider">Templates</div><div class="flex flex-wrap gap-2">
+                    <button onclick="mcpTpl('init')" class="text-xs bg-surface-300 border border-surface-400 rounded-lg px-2.5 py-1.5">Initialize</button>
+                    <button onclick="mcpTpl('tools')" class="text-xs bg-surface-300 border border-surface-400 rounded-lg px-2.5 py-1.5">List Tools</button>
+                    <button onclick="mcpTpl('call')" class="text-xs bg-surface-300 border border-surface-400 rounded-lg px-2.5 py-1.5">Call Tool</button>
+                    <button onclick="mcpTpl('res')" class="text-xs bg-surface-300 border border-surface-400 rounded-lg px-2.5 py-1.5">Resources</button>
+                    <button onclick="mcpTpl('prompts')" class="text-xs bg-surface-300 border border-surface-400 rounded-lg px-2.5 py-1.5">Prompts</button>
+                    <button onclick="mcpTpl('ping')" class="text-xs bg-surface-300 border border-surface-400 rounded-lg px-2.5 py-1.5">Ping</button>
+                </div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="resizer" id="resizer"></div>
+
+    <!-- Response -->
+    <div class="flex flex-col overflow-hidden" id="respPanel" style="height:45%">
+        <div id="respTabs" class="flex items-center gap-0.5 px-2 pt-1.5 overflow-x-auto flex-shrink-0 border-b sb bg-surface-100/30" style="scrollbar-width:thin"></div>
+        <div class="flex items-center justify-between px-4 py-2 border-b sb bg-surface-100/50 flex-shrink-0 gap-3">
+            <div class="flex items-center gap-4 flex-shrink-0"><span class="text-sm font-semibold text-gray-300">Response</span><span id="rStat" class="text-sm mono font-bold"></span><span id="rTime" class="text-sm text-gray-400 mono"></span><span id="rSize" class="text-sm text-gray-400 mono"></span></div>
+            <div class="flex gap-1 items-center min-w-0">
+                <input type="text" id="rFilter" placeholder="🔍 Find text or $.json.path" title="Ctrl+F · Enter = next match · start with $ for a JSONPath filter (e.g. $.items[?(@.status=='ok')].id)" class="inp rounded-lg px-2 py-1 text-xs mono w-56 min-w-0" oninput="onRespFilter()" onkeydown="if(event.key==='Enter'){event.preventDefault();nextMatch(event.shiftKey)}else if(event.key==='Escape'){event.stopPropagation();this.value='';applyRespFilter()}">
+                <span id="rFilterInfo" class="text-[11px] text-gray-500 mono whitespace-nowrap"></span>
+                <button onclick="copyR()" title="Copy raw response" class="text-gray-400 hover:text-white text-sm px-2 py-1 rounded-lg hover:bg-surface-300">📋</button><button onclick="prettyR()" title="Expand/Collapse all" class="text-gray-400 hover:text-white text-sm px-2 py-1 rounded-lg hover:bg-surface-300">✨</button>
+            </div>
+        </div>
+        <div class="border-b sb flex-shrink-0"><div class="flex px-4">
+            <button class="px-4 py-2 text-sm rtab-active" data-r="rBody" onclick="swRT(this)">Body</button>
+            <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-r="rHdrs" onclick="swRT(this)">Headers</button>
+            <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-r="rTests" onclick="swRT(this)">Tests</button>
+            <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200" data-r="rCons" onclick="swRT(this)">Console</button>
+            <button class="px-4 py-2 text-sm text-gray-400 hover:text-gray-200 hidden" data-r="rStream" id="streamBtn" onclick="swRT(this)"><span class="mcp-badge text-white mr-1">MCP</span> Stream</button>
+        </div></div>
+        <div class="flex-1 overflow-auto">
+            <div id="rp-rBody" class="p-4"><div id="rPlc" class="text-gray-500 text-sm py-12 text-center"><div class="text-5xl mb-4 opacity-50">⚡</div><p>Send a request to see the response</p><p class="text-xs mt-1 text-gray-600">Ctrl+Enter to send · Ctrl+S to save · F1 for all shortcuts</p></div><div id="rBodyHost"></div><div id="rFilterRes" class="hidden"></div></div>
+            <div id="rp-rHdrs" class="p-4 hidden"><table class="w-full text-sm"><thead><tr class="text-gray-400 border-b sb"><th class="text-left py-2 pr-4 font-medium">Key</th><th class="text-left py-2 font-medium">Value</th></tr></thead><tbody id="rHdrTb"></tbody></table></div>
+            <div id="rp-rTests" class="p-4 hidden"><div id="rTestEl" class="space-y-2 text-sm"></div></div>
+            <div id="rp-rCons" class="p-4 hidden"><div class="flex justify-between items-center mb-2"><span class="text-sm text-gray-400 font-medium">Console</span><button onclick="clearCons()" class="text-xs text-gray-400 hover:text-white">Clear</button></div><div id="consEl" class="mono text-sm space-y-1"></div></div>
+            <div id="rp-rStream" class="p-4 hidden"><div class="flex justify-between items-center mb-3"><span class="text-sm text-gray-400 font-medium">MCP Stream</span><button onclick="clearStrm()" class="text-xs text-gray-400 hover:text-white">Clear</button></div><div id="strmHost"></div></div>
+        </div>
+    </div>
+</div>
+</main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

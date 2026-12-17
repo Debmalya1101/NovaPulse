@@ -1,0 +1,72 @@
+{
+  "name": "novapulse-desktop",
+  "productName": "NovaPulse",
+  "version": "3.1.0",
+  "description": "NovaPulse API & MCP Client - standalone Electron desktop edition",
+  "main": "src/main/main.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "NovaPulse",
+  "scripts": {
+    "build:vendor": "node scripts/build-vendor.js",
+    "build:css": "tailwindcss -c tailwind.config.js -i src/renderer/tailwind.input.css -o src/renderer/vendor/tailwind.css --minify",
+    "build:assets": "npm run build:vendor && npm run build:css",
+    "build:icon": "electron scripts/build-icon.js",
+    "start": "npm run build:assets && electron .",
+    "dev": "electron .",
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:e2e": "npm run build:assets && electron test/e2e/smoke.main.js",
+    "pack": "npm run build:assets && electron-builder --win --dir",
+    "dist": "npm run build:assets && electron-builder --win",
+    "dist:portable": "npm run build:assets && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "@fontsource/atkinson-hyperlegible-mono": "5.3.0",
+    "@fontsource/host-grotesk": "5.3.0",
+    "@fontsource/material-symbols-outlined": "5.3.9",
+    "codemirror": "5.65.21",
+    "electron": "44.6.0",
+    "electron-builder": "26.15.3",
+    "tailwindcss": "3.4.19"
+  },
+  "build": {
+    "appId": "com.novapulse.desktop",
+    "productName": "NovaPulse",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "novapulse.config.json",
+      "src/main/**/*",
+      "src/preload/**/*",
+      "src/renderer/**/*",
+      "!src/renderer/tailwind.input.css"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

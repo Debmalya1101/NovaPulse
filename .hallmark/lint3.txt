@@ -1,0 +1,4 @@
+src\renderer\styles.css
+  WAIVED 37 :229 4 font families: jetbrains mono, material symbols outlined, instrument s…
+  DISMISSED F7 :45 the pill radius on 13 non-control selectors (.cluster, .v-resizer, .resizer, .inp)
+sloplint: 0 FAIL, 0 WARN, 1 WAIVED, 1 DISMISSED across 1 file(s).

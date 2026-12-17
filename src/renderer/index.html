@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NovaPulse - API &amp; MCP Client</title>
+    <meta name="description" content="NovaPulse is a desktop API and MCP client that keeps collections as Postman files in a folder you choose.">
+    <link rel="stylesheet" href="vendor/fonts.css">
+    <link rel="stylesheet" href="vendor/tailwind.css">
+    <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+    <link rel="stylesheet" href="styles.css">
+    <script src="vendor/codemirror/codemirror.js"></script>
+    <script src="vendor/codemirror/javascript.js"></script>
+</head>
+<body>
+
+<div id="toastBox" class="toast-box"></div>
+<div id="ctxMenu" class="ctx-menu hidden"></div>
+
+<!-- ======= MODALS ======= -->
+
+<!-- Generic prompt / confirm dialog (window.prompt is not supported in Electron) -->
+<div id="dlgModal" class="modal hidden">
+<div class="modal-box w-[440px]" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h3 id="dlgTitle" class="modal-title mb-2"></h3>
+    <p id="dlgMsg" class="text-muted mb-4 whitespace-pre-wrap break-words"></p>
+    <input type="text" id="dlgInp" class="inp mb-4 hidden">
+    <div class="modal-foot !mt-4"><button id="dlgCancel" class="btn">Cancel</button><button id="dlgOk" class="btn btn-primary">OK</button></div>
+</div></div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal hidden">
+<div class="modal-box w-[640px]" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+        <div><h3 id="settingsTitle" class="modal-title">Settings</h3><p class="hint mt-1">Saved to <code id="setCfgPath"></code></p></div>
+        <button onclick="closeM('settingsModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+        <label class="block"><span class="lbl">Request timeout (minutes)</span><input type="number" min="0.1" step="any" id="setTimeout" class="inp mono"></label>
+        <label class="block"><span class="lbl">Max response size (MB)</span><input type="number" min="1" id="setMaxResp" class="inp mono"></label>
+        <label class="block"><span class="lbl">Script busy limit (seconds)</span><input type="number" min="1" id="setScriptTimeout" class="inp mono"><span class="hint">A script that blocks this long (an endless loop, for example) is stopped.</span></label>
+        <label class="block"><span class="lbl">Response tabs to keep</span><input type="number" min="1" id="setMaxTabs" class="inp mono"><span class="hint">Oldest finished tabs are closed beyond this.</span></label>
+        <label class="block"><span class="lbl">History entries to keep</span><input type="number" min="0" id="setHistory" class="inp mono"><span class="hint">0 turns history off.</span></label>
+        <div class="space-y-2 pt-6">
+            <label class="flex items-center gap-2"><input type="checkbox" id="setRestore">Restore response tabs after restart</label>
+            <label class="flex items-center gap-2"><input type="checkbox" id="setWatch">Reload collections changed on disk</label>
+        </div>
+        <label class="block col-span-2"><span class="lbl">Allow self-signed or invalid HTTPS certificates for these hosts</span>
+            <textarea id="setInsecure" class="inp mono h-24 resize-none" placeholder="localhost&#10;*.dev.local&#10;10.0.0.5"></textarea>
+            <span class="hint">One host per line; <code>*.example.com</code> matches sub-domains. Certificate checks stay on for every other host.</span></label>
+        <label class="block col-span-2"><span class="lbl">Allow Chromium-blocked ports</span>
+            <input type="text" id="setPorts" class="inp mono" placeholder="6000, 6665">
+            <span class="hint">Comma separated. Needs a restart.</span></label>
+    </div>
+    <div class="modal-foot"><button onclick="closeM('settingsModal')" class="btn">Cancel</button><button onclick="saveSettings()" class="btn btn-primary">Save</button></div>
+</div></div>
+
+<!-- Keyboard Shortcuts Modal -->
+<div id="kbdModal" class="modal hidden">
+<div class="modal-box w-[520px]" role="dialog" aria-modal="true" aria-labelledby="kbdTitle">
+    <div class="modal-head"><h3 id="kbdTitle" class="modal-title">Keyboard shortcuts</h3><button onclick="closeM('kbdModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button></div>
+    <table class="w-full"><tbody id="kbdList"></tbody></table>
+</div></div>
+
+<!-- Folder / Collection Settings Modal -->
+<div id="folderModal" class="modal hidden">
+<div class="modal-box w-[720px]" role="dialog" aria-modal="true" aria-labelledby="fsTitle">
+    <div class="modal-head !mb-2">
+        <div><h3 class="modal-title" id="fsTitle">Folder settings</h3><p class="hint mt-1">Applies to every request inside. Saved in the collection file (standard Postman fields).</p></div>
+        <button onclick="closeM('folderModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button>
+    </div>
+    <div class="flex rule-b mt-3">
+        <button class="tab tab-active" data-fs="auth" onclick="swFsTab(this)">Auth</button>
+        <button class="tab" data-fs="pre" onclick="swFsTab(this)">Pre-script</button>
+        <button class="tab" data-fs="test" onclick="swFsTab(this)">Post-script</button>
+        <button class="tab" data-fs="vars" id="fsVarsBtn" onclick="swFsTab(this)">Variables</button>
+    </div>
+    <div id="fs-auth" class="pt-4 space-y-3">
+        <div id="fsAuthNote" class="hidden note note-warn"></div>
+        <label class="block"><span class="lbl">Type</span>
+            <select id="fsAType" class="inp" onchange="swFsAuth()">
+                <option value="inherit">Inherit from parent</option><option value="none">No auth</option><option value="bearer">Token Auth</option><option value="basic">Basic</option><option value="apikey">API Key</option>
+            </select></label>
+        <div id="fsBearer" class="hidden grid grid-cols-3 gap-3">
+            <label><span class="lbl">Prefix</span><input id="fsPrefix" list="prefixList" class="inp mono"></label>
+            <label class="col-span-2"><span class="lbl">Token</span><input id="fsTok" class="inp mono" placeholder="{{TOKEN}}"></label>
+            <label class="col-span-3"><span class="lbl">Header name</span><input id="fsHdr" class="inp mono" placeholder="Authorization"></label>
+            <datalist id="prefixList"><option value="Bearer"><option value="Token"><option value="ZenApiKey"><option value="ApiKey"><option value="JWT"></datalist>
+        </div>
+        <div id="fsBasic" class="hidden grid grid-cols-2 gap-3">
+            <label><span class="lbl">Username</span><input id="fsUser" class="inp"></label>
+            <label><span class="lbl">Password</span><input id="fsPass" type="password" class="inp"></label>
+        </div>
+        <div id="fsKey" class="hidden grid grid-cols-3 gap-3">
+            <label><span class="lbl">Key</span><input id="fsAkN" class="inp mono" placeholder="X-API-Key"></label>
+            <label><span class="lbl">Value</span><input id="fsAkV" class="inp mono"></label>
+            <label><span class="lbl">In</span><select id="fsAkI" class="inp"><option value="header">Header</option><option value="query">Query</option></select></label>
+        </div>
+    </div>
+    <div id="fs-pre" class="pt-4 hidden"><p class="hint mb-2">Runs before every request inside (outermost folder first), then the request’s own pre-script.</p><textarea id="fsPre" class="inp mono h-56" spellcheck="false"></textarea></div>
+    <div id="fs-test" class="pt-4 hidden"><p class="hint mb-2">Runs after every response inside (outermost folder first), then the request’s own post-script.</p><textarea id="fsTest" class="inp mono h-56" spellcheck="false"></textarea></div>
+    <div id="fs-vars" class="pt-4 hidden"><p class="hint mb-2">Collection variables (initial values stored in the file). Global and environment variables with the same name take precedence.</p><div id="fsVarList" class="space-y-2"></div><button onclick="addFsVar()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add variable</button></div>
+    <div class="modal-foot"><button onclick="closeM('folderModal')" class="btn">Cancel</button><button onclick="saveFolderSettings()" class="btn btn-primary">Save</button></div>
+</div></div>
+
+<!-- Import Modal -->
+<div id="importModal" class="modal hidden">
+<div class="modal-box w-[620px]" role="dialog" aria-modal="true" aria-labelledby="impTitle">
+    <div class="modal-head"><h3 id="impTitle" class="modal-title">Import</h3><button onclick="closeM('importModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button></div>
+    <div class="space-y-4">
+        <div class="drop-zone" onclick="$('impFile').click()">
+            <i class="ms ms-lg text-muted" data-i="upload_file" aria-hidden="true"></i>
+            <p class="empty-title mt-2">Browse for a Postman collection, environment or NovaPulse workspace</p>
+            <p class="hint mt-1">Imported collections are saved as new files in the API details folder</p>
+            <input type="file" id="impFile" accept=".json" class="hidden" onchange="handleImpFile(event)">
+        </div>
+        <textarea id="impText" class="inp mono h-28 resize-none" placeholder="Or paste JSON or a curl command"></textarea>
+        <button onclick="impFromText()" class="btn btn-primary w-full">Import</button>
+    </div>
+</div></div>
+
+<!-- API Details Folder Modal -->
+<div id="apiDirModal" class="modal hidden">
+<div class="modal-box w-[680px]" role="dialog" aria-modal="true" aria-labelledby="apiDirTitle">
+    <div class="modal-head !mb-2">
+        <div>
+            <h3 id="apiDirTitle" class="modal-title">API details folder</h3>
+            <p class="hint mt-1">Collections are read from and saved to this folder as Postman v2.1 JSON files (one file per collection). Changes are saved automatically.</p>
+        </div>
+        <button onclick="closeM('apiDirModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button>
+    </div>
+    <div class="mt-4 space-y-3">
+        <div class="sub">Current folder</div>
+        <div id="apiDirPath" class="well mono px-3 py-2 break-all"></div>
+        <div id="apiDirStatus" class="hint space-y-1"></div>
+        <div class="hint">Configured in <code id="cfgPath"></code> as <code>apiDetailsDir</code></div>
+    </div>
+    <div class="modal-foot">
+        <button onclick="showConfigFile()" class="btn"><i class="ms ms-sm" data-i="settings" aria-hidden="true"></i>Show config file</button>
+        <button onclick="openApiDir()" class="btn"><i class="ms ms-sm" data-i="folder_open" aria-hidden="true"></i>Open in Explorer</button>
+        <button onclick="reloadFromDisk()" class="btn"><i class="ms ms-sm" data-i="refresh" aria-hidden="true"></i>Reload from disk</button>
+        <button onclick="chooseApiDir()" class="btn btn-primary">Change folder</button>
+    </div>
+</div></div>
+
+<!-- Variables Modal -->
+<div id="varsModal" class="modal hidden">
+<div class="modal-box w-[720px]" role="dialog" aria-modal="true" aria-labelledby="varsTitle">
+    <div class="modal-head"><h3 id="varsTitle" class="modal-title">Variables</h3><button onclick="closeM('varsModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button></div>
+    <div class="flex gap-2 mb-4">
+        <select id="envSel" class="inp flex-1" aria-label="Environment" onchange="switchEnv()"></select>
+        <button onclick="addEnv()" class="btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>New</button>
+        <button onclick="delEnv()" class="btn btn-danger" title="Delete environment" aria-label="Delete environment"><i class="ms ms-sm" data-i="delete" aria-hidden="true"></i></button>
+        <button onclick="$('envImpFile').click()" title="Import a Postman environment or globals file" class="btn"><i class="ms ms-sm" data-i="download" aria-hidden="true"></i>Import</button>
+        <button onclick="exportEnv('environment')" title="Export this environment (Postman format)" class="btn"><i class="ms ms-sm" data-i="upload" aria-hidden="true"></i>Export</button>
+        <input type="file" id="envImpFile" accept=".json" class="hidden" onchange="handleImpFile(event)">
+    </div>
+    <div class="sub mb-2">Environment variables</div>
+    <div id="varList" class="space-y-2"></div>
+    <button onclick="addVar()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add variable</button>
+    <div class="rule-t my-5"></div>
+    <div class="flex items-center justify-between gap-3 mb-2">
+        <div class="sub">Global and collection variables</div>
+        <div class="hint">Used by <code>pm.collectionVariables</code> and <code>pm.globals</code>. <button onclick="exportEnv('globals')" class="link-btn !text-xs">Export globals</button></div>
+    </div>
+    <div id="gVarList" class="space-y-2"></div>
+    <button onclick="addGVar()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add global variable</button>
+    <div class="modal-foot"><button onclick="saveVars();closeM('varsModal')" class="btn btn-primary">Save</button></div>
+</div></div>
+
+<!-- Global Headers Modal -->
+<div id="ghModal" class="modal hidden">
+<div class="modal-box w-[800px]" role="dialog" aria-modal="true" aria-labelledby="ghTitle">
+    <div class="modal-head !mb-2">
+        <div>
+            <h3 id="ghTitle" class="modal-title">Global headers</h3>
+            <p class="hint mt-1">Added to every request. Per-request headers override globals with the same key. Scope “Env” applies a header only while that environment is active.</p>
+        </div>
+        <button onclick="closeM('ghModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button>
+    </div>
+    <div class="mt-4 space-y-3">
+        <div class="flex items-center gap-2 flex-wrap">
+            <span class="hint">Quick add</span>
+            <button onclick="addGH('Content-Type','application/json')" class="btn btn-sm">Content-Type: JSON</button>
+            <button onclick="addGH('Accept','application/json')" class="btn btn-sm">Accept: JSON</button>
+            <button onclick="addGH('X-Requested-With','XMLHttpRequest')" class="btn btn-sm">X-Requested-With</button>
+            <button onclick="addGH('Cache-Control','no-cache')" class="btn btn-sm">Cache-Control</button>
+        </div>
+        <div class="panel overflow-hidden">
+            <div class="gh-head">
+                <div class="w-8">On</div>
+                <div class="flex-1">Header name</div>
+                <div class="flex-1">Value</div>
+                <div class="w-32">Scope</div>
+                <div class="w-8"></div>
+            </div>
+            <div id="ghList"></div>
+        </div>
+        <button onclick="addGH()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add header</button>
+    </div>
+    <div class="modal-foot !justify-between">
+        <div class="hint"><span id="ghCount">0</span> global headers active</div>
+        <div class="flex gap-2">
+            <button onclick="exportGH()" class="btn"><i class="ms ms-sm" data-i="content_copy" aria-hidden="true"></i>Copy as JSON</button>
+            <button onclick="saveGH();closeM('ghModal')" class="btn btn-primary">Save</button>
+        </div>
+    </div>
+</div></div>
+
+<!-- Rename Modal -->
+<div id="renModal" class="modal hidden">
+<div class="modal-box w-[420px]" role="dialog" aria-modal="true" aria-labelledby="renTitle">
+    <h3 id="renTitle" class="modal-title mb-4">Rename</h3>
+    <input type="text" id="renInp" class="inp" aria-label="New name" onkeydown="if(event.key==='Enter')doRename()">
+    <div class="modal-foot"><button onclick="closeM('renModal')" class="btn">Cancel</button><button onclick="doRename()" class="btn btn-primary">Save</button></div>
+</div></div>
+
+<!-- MCP Connect Modal -->
+<div id="mcpModal" class="modal hidden">
+<div class="modal-box w-[600px]" role="dialog" aria-modal="true" aria-labelledby="mcpTitle">
+    <div class="modal-head"><h3 id="mcpTitle" class="modal-title">MCP server</h3><button onclick="closeM('mcpModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button></div>
+    <div class="space-y-4">
+        <div><span class="lbl">Transport</span>
+            <div class="flex gap-3">
+                <label class="opt flex-1"><input type="radio" name="mcpTr" value="streamable-http" checked>Streamable HTTP</label>
+                <label class="opt flex-1"><input type="radio" name="mcpTr" value="sse">SSE</label>
+            </div>
+        </div>
+        <div><label class="lbl" for="mcpUrl">Server URL</label><input type="text" id="mcpUrl" class="inp mono" value="http://localhost:3000"></div>
+        <div><label class="lbl" for="mcpHdrs">Headers (JSON)</label><textarea id="mcpHdrs" class="inp mono h-16 resize-none" placeholder='{"Authorization":"Bearer ..."}'></textarea></div>
+        <div class="flex gap-2">
+            <button onclick="mcpConnect()" class="btn btn-primary flex-1"><i class="ms ms-sm" data-i="bolt" aria-hidden="true"></i>Connect</button>
+            <button onclick="mcpDisconnect()" class="btn btn-danger flex-1">Disconnect</button>
+        </div>
+        <div id="mcpStatus" role="status" class="text-center py-1"></div>
+    </div>
+</div></div>
+
+<!-- MCP Tool Modal -->
+<div id="toolModal" class="modal hidden">
+<div class="modal-box w-[650px]" role="dialog" aria-modal="true" aria-labelledby="toolTitle">
+    <div class="modal-head">
+        <div><h3 class="modal-title" id="toolTitle">Execute</h3><p class="text-muted mt-1" id="toolDesc"></p></div>
+        <button onclick="closeM('toolModal')" class="icon-btn" title="Close" aria-label="Close"><i class="ms" data-i="close" aria-hidden="true"></i></button>
+    </div>
+    <div id="toolParams" class="space-y-3 mb-5"></div>
+    <div class="flex gap-2">
+        <button onclick="execTool()" class="btn btn-primary flex-1"><i class="ms ms-sm" data-i="play_arrow" aria-hidden="true"></i>Execute</button>
+        <button onclick="saveToolAsReq()" class="btn"><i class="ms ms-sm" data-i="save" aria-hidden="true"></i>Save as request</button>
+    </div>
+    <div id="toolResult" class="mt-4 hidden"><div class="lbl">Result</div><pre class="well mono p-3 overflow-auto max-h-60 whitespace-pre-wrap" id="toolResultBody"></pre></div>
+</div></div>
+
+<!-- ======= HEADER ======= -->
+<header class="topbar">
+    <div class="flex items-center gap-2">
+        <svg class="logo" viewBox="0 0 1024 1024" width="28" height="28" aria-hidden="true"><rect class="logo-tile" x="64" y="64" width="896" height="896" rx="208"/><circle class="logo-ring" cx="686" cy="332" r="176"/><path class="logo-n" d="M338 692 L338 332 L686 692 L686 332"/><circle class="logo-c" cx="686" cy="332" r="76"/><circle class="logo-a" cx="338" cy="692" r="76"/></svg>
+        <span class="brand">NovaPulse</span>
+        <span class="ver mono">v3.1</span>
+    </div>
+    <div class="flex items-center gap-3">
+        <div id="mcpBadge" role="status" class="hidden items-center chip chip-cool"><i class="ms ms-sm" data-i="link" aria-hidden="true"></i><span id="mcpBadgeT" class="mono">MCP</span></div>
+        <button onclick="openM('mcpModal')" class="btn"><i class="ms ms-sm" data-i="hub" aria-hidden="true"></i>MCP</button>
+        <button onclick="openGHModal()" class="btn" title="Global headers" aria-label="Global headers"><i class="ms ms-sm" data-i="language" aria-hidden="true"></i>Headers <span id="ghBadgeCount" class="gh-badge hidden">0</span></button>
+        <div class="cluster" role="group" aria-label="Environment">
+            <select id="gEnvSel" class="inp w-auto" title="Active environment" aria-label="Active environment" onchange="S.activeEnv=+this.value;onEnvChanged();save()"></select>
+            <button onclick="openVars()" title="Variables" aria-label="Variables" class="icon-btn"><i class="ms" data-i="data_object" aria-hidden="true"></i></button>
+        </div>
+        <div class="cluster" role="group" aria-label="Collections">
+            <button onclick="openApiDirModal()" title="API details folder" aria-label="API details folder" class="icon-btn"><i class="ms" data-i="folder_open" aria-hidden="true"></i></button>
+            <button onclick="openM('importModal')" title="Import collection" aria-label="Import collection" class="icon-btn"><i class="ms" data-i="download" aria-hidden="true"></i></button>
+            <button onclick="exportColl()" title="Export current collection (Postman v2.1)" aria-label="Export current collection" class="icon-btn"><i class="ms" data-i="upload" aria-hidden="true"></i></button>
+            <button onclick="saveDisk()" title="Save a copy of all collections to a folder" aria-label="Save a copy of all collections" class="icon-btn"><i class="ms" data-i="save" aria-hidden="true"></i></button>
+        </div>
+        <div class="cluster" role="group" aria-label="App">
+            <button onclick="openSettings()" title="Settings (Ctrl+,)" aria-label="Settings" class="icon-btn"><i class="ms" data-i="settings" aria-hidden="true"></i></button>
+            <button onclick="openShortcuts()" title="Keyboard shortcuts (F1)" aria-label="Keyboard shortcuts" class="icon-btn"><i class="ms" data-i="keyboard" aria-hidden="true"></i></button>
+        </div>
+    </div>
+</header>
+
+<!-- ======= MAIN ======= -->
+<div class="workspace flex flex-1 overflow-hidden">
+<aside class="sidebar pane w-72 flex flex-col flex-shrink-0" id="sidebarAside" style="min-width:180px">
+    <div class="sb-tabs">
+        <button id="sbTabCols" onclick="setSbView('collections')" class="sb-tab sb-tab-active"><i class="ms ms-sm" data-i="folder_copy" aria-hidden="true"></i>Collections</button>
+        <button id="sbTabHist" onclick="setSbView('history')" class="sb-tab" title="Ctrl+H"><i class="ms ms-sm" data-i="history" aria-hidden="true"></i>History</button>
+    </div>
+    <div class="p-3 rule-b">
+        <div class="field-icon mb-2"><i class="ms" data-i="search" aria-hidden="true"></i><input type="text" id="searchInp" placeholder="Search requests" aria-label="Search requests" class="inp" oninput="renderSB();if(sbView==='history')renderHistory()"></div>
+        <div class="flex gap-1" id="sbAddBtns">
+            <button onclick="addReq()" class="btn btn-sm flex-1"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Request</button>
+            <button onclick="addFolder()" class="btn btn-sm flex-1"><i class="ms ms-sm" data-i="create_new_folder" aria-hidden="true"></i>Folder</button>
+            <button onclick="addMcpReq()" class="btn btn-sm btn-cool flex-1"><i class="ms ms-sm" data-i="hub" aria-hidden="true"></i>MCP</button>
+        </div>
+        <div class="hidden flex items-center justify-between hint mt-2" id="histBar"><span id="histCount"></span><button onclick="clearHistory()" class="link-btn !text-xs">Clear history</button></div>
+    </div>
+    <div id="mcpSide" class="hidden rule-b p-3">
+        <div class="flex items-center justify-between mb-2"><span class="sub">MCP server</span><button onclick="mcpRefresh()" class="icon-btn" title="Refresh" aria-label="Refresh MCP capabilities"><i class="ms ms-sm" data-i="refresh" aria-hidden="true"></i></button></div>
+        <div id="mcpInfoEl" class="hint mb-2"></div>
+        <div id="mcpCapEl" class="space-y-1 max-h-48 overflow-y-auto"></div>
+    </div>
+    <div id="sb" class="flex-1 overflow-y-auto p-2 space-y-1" ondragover="onSbDragOver(event)" ondrop="onSbDrop(event)"></div>
+    <div id="histPanel" class="hidden flex-1 overflow-y-auto p-2 space-y-1"></div>
+    <div class="p-3 rule-t hint flex items-center justify-between gap-2">
+        <div id="collInfo" class="truncate"></div>
+        <button onclick="addCollection()" class="link-btn !text-xs flex-shrink-0" title="New collection (new file in the API folder)"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Collection</button>
+    </div>
+    <button class="px-3 pb-3 -mt-1 hint truncate text-left hover:text-ink-2" id="apiDirLabel" onclick="openApiDirModal()" title="API details folder"></button>
+</aside>
+<div class="v-resizer" id="sideResizer" title="Drag to resize sidebar"></div>
+
+<main class="flex-1 flex flex-col overflow-hidden">
+<div class="flex-1 flex flex-col overflow-hidden" id="mainSplit">
+    <section class="pane flex-1 flex flex-col overflow-hidden min-h-0">
+    <div id="reqTabs" class="strip"></div>
+    <!-- URL Bar -->
+    <div class="url-row">
+        <select id="mSel" class="inp mono w-32 font-medium" aria-label="Method" onchange="updMC();handleMC()">
+            <option value="GET">GET</option><option value="POST">POST</option><option value="PUT">PUT</option><option value="PATCH">PATCH</option><option value="DELETE">DELETE</option><option value="HEAD">HEAD</option><option value="OPTIONS">OPTIONS</option>
+            <optgroup label="MCP"><option value="MCP">MCP Call</option><option value="SSE">SSE Stream</option></optgroup>
+        </select>
+        <input type="text" id="urlInp" placeholder="Enter a URL or {{variable}}, or paste a curl command" aria-label="Request URL" class="inp mono flex-1" onkeydown="if(event.key==='Enter'&&!event.ctrlKey&&!event.metaKey)sendReq()" oninput="syncPathVarRows()" onpaste="onUrlPaste(event)">
+        <button onclick="copyCurl()" title="Copy as cURL (Ctrl+Shift+C)" class="btn"><i class="ms ms-sm" data-i="terminal" aria-hidden="true"></i>cURL</button>
+        <button onclick="sendReq()" id="sendBtn" class="btn btn-primary btn-wide">
+            <i class="ms ms-sm" data-i="send" aria-hidden="true"></i><span id="sendT">Send</span><i id="sendSp" class="ms ms-sm hidden animate-spin" data-i="progress_activity" aria-hidden="true"></i>
+        </button>
+        <button id="stopBtn" onclick="stopReq()" class="hidden btn btn-danger"><i class="ms ms-sm" data-i="stop" aria-hidden="true"></i>Stop</button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs flex-shrink-0">
+        <button class="tab tab-active" data-t="params" onclick="swTab(this)">Params</button>
+        <button class="tab" data-t="headers" onclick="swTab(this)">Headers <span id="ghInheritBadge" class="hidden gh-badge">+0</span></button>
+        <button class="tab" data-t="body" onclick="swTab(this)">Body</button>
+        <button class="tab" data-t="auth" onclick="swTab(this)">Auth</button>
+        <button class="tab" data-t="pre" onclick="swTab(this)">Pre-script</button>
+        <button class="tab" data-t="test" onclick="swTab(this)">Post-script</button>
+        <button class="tab hidden" data-t="mcpcfg" id="mcpCfgBtn" onclick="swTab(this)"><span class="mcp-badge">MCP</span>Config</button>
+    </div>
+
+    <!-- Tab Panels -->
+    <div class="flex-1 overflow-auto">
+        <div id="tp-params" class="p-4"><div id="pvBox" class="hidden mb-5"><div class="lbl">Path variables <span class="hint font-normal">from <code>/:name</code> in the URL</span></div><div id="pvList" class="space-y-2"></div></div><div class="lbl">Query parameters</div><div id="pList" class="space-y-2"></div><button onclick="addP()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add</button></div>
+
+        <div id="tp-headers" class="p-4 hidden">
+            <!-- Inherited global headers indicator -->
+            <div id="ghInheritBox" class="hidden mb-4 panel p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="lbl !mb-0 !flex items-center gap-2"><i class="ms text-muted" data-i="language" aria-hidden="true"></i>Inherited global headers</span>
+                    <button onclick="openGHModal()" class="link-btn !text-xs">Edit globals</button>
+                </div>
+                <div id="ghInheritList" class="space-y-1"></div>
+            </div>
+            <div class="lbl">Request headers <span class="hint font-normal">override globals with the same key</span></div>
+            <div id="hList" class="space-y-2"></div>
+            <button onclick="addH()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add</button>
+        </div>
+
+        <div id="tp-body" class="p-4 hidden">
+            <div class="flex gap-4 mb-3 flex-wrap">
+                <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="bType" value="none" checked onchange="swBT()">None</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="bType" value="json" onchange="swBT()">JSON</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="bType" value="form-data" onchange="swBT()">Form data</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="bType" value="x-www-form-urlencoded" onchange="swBT()">URL encoded</label>
+                <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="bType" value="raw" onchange="swBT()">Raw</label>
+            </div>
+            <div id="bNone" class="empty">No body</div>
+            <div id="bJson" class="hidden"><textarea id="bjEd"></textarea></div>
+            <div id="bFD" class="hidden"><div id="fdList" class="space-y-2"></div><button onclick="addFD()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add</button></div>
+            <div id="bUE" class="hidden"><div id="ueList" class="space-y-2"></div><button onclick="addUE()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add</button></div>
+            <div id="bRaw" class="hidden"><textarea id="brEd"></textarea></div>
+        </div>
+
+        <!-- AUTH with custom prefix support -->
+        <div id="tp-auth" class="p-4 hidden">
+            <div class="flex gap-3 mb-4 flex-wrap">
+                <label class="opt" title="Use the auth of the parent folder or collection"><input type="radio" name="aType" value="inherit" onchange="swAT()">Inherit</label>
+                <label class="opt"><input type="radio" name="aType" value="none" checked onchange="swAT()">None</label>
+                <label class="opt"><input type="radio" name="aType" value="bearer" onchange="swAT()">Token Auth</label>
+                <label class="opt"><input type="radio" name="aType" value="basic" onchange="swAT()">Basic</label>
+                <label class="opt"><input type="radio" name="aType" value="apikey" onchange="swAT()">API Key</label>
+            </div>
+            <div id="aInherit" class="hidden text-muted py-6 text-center"></div>
+            <div id="aNone" class="empty">No auth</div>
+
+            <!-- Token Auth (Bearer / Custom Prefix) -->
+            <div id="aBearer" class="hidden space-y-4">
+                <div>
+                    <span class="lbl">Authorization prefix</span>
+                    <div class="flex gap-2 flex-wrap mb-3">
+                        <button onclick="setAuthPrefix('Bearer')" class="auth-prefix-pill active" data-prefix="Bearer">Bearer</button>
+                        <button onclick="setAuthPrefix('Token')" class="auth-prefix-pill" data-prefix="Token">Token</button>
+                        <button onclick="setAuthPrefix('ZenApiKey')" class="auth-prefix-pill" data-prefix="ZenApiKey">ZenApiKey</button>
+                        <button onclick="setAuthPrefix('ApiKey')" class="auth-prefix-pill" data-prefix="ApiKey">ApiKey</button>
+                        <button onclick="setAuthPrefix('JWT')" class="auth-prefix-pill" data-prefix="JWT">JWT</button>
+                        <button onclick="setAuthPrefix('')" class="auth-prefix-pill" data-prefix="">(No prefix)</button>
+                    </div>
+                    <div class="flex gap-2 items-center">
+                        <label class="hint flex-shrink-0" for="authPrefix">Custom</label>
+                        <input type="text" id="authPrefix" class="inp mono w-40" value="Bearer" placeholder="Bearer" oninput="updateAuthPrefixPills()">
+                        <div class="flex-1 min-w-0 flex items-center gap-2 hint">
+                            <span>Preview</span>
+                            <code id="authPreview" class="truncate max-w-xs">Authorization: Bearer &lt;token&gt;</code>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label class="lbl" for="aTok">Token value</label>
+                    <input type="text" id="aTok" class="inp mono" placeholder="{{token}} or paste token" oninput="updateAuthPreview()">
+                </div>
+                <div>
+                    <label class="lbl" for="authHeaderName">Header name</label>
+                    <input type="text" id="authHeaderName" class="inp mono" value="Authorization" placeholder="Authorization" oninput="updateAuthPreview()">
+                    <p class="hint mt-1">Usually “Authorization”. Change it for custom header names like “X-Auth-Token”.</p>
+                </div>
+            </div>
+
+            <div id="aBasic" class="hidden space-y-3"><div><label class="lbl" for="aUser">Username</label><input type="text" id="aUser" class="inp"></div><div><label class="lbl" for="aPass">Password</label><input type="password" id="aPass" class="inp"></div></div>
+            <div id="aKey" class="hidden space-y-3"><div><label class="lbl" for="akN">Key</label><input type="text" id="akN" class="inp mono" placeholder="X-API-Key"></div><div><label class="lbl" for="akV">Value</label><input type="text" id="akV" class="inp mono"></div><div><label class="lbl" for="akI">In</label><select id="akI" class="inp"><option value="header">Header</option><option value="query">Query</option></select></div></div>
+        </div>
+
+        <div id="tp-pre" class="p-4 hidden"><div class="lbl">Pre-request script</div><p class="hint mb-3"><code>pm.variables.set/get</code> <code>pm.globals</code> <code>console.log</code> run in an isolated sandbox</p><textarea id="preEd"></textarea></div>
+        <div id="tp-test" class="p-4 hidden"><div class="lbl">Post-response script</div><p class="hint mb-3"><code>pm.response.json()</code> <code>.code</code> <code>pm.test()</code> <code>pm.expect()</code></p><textarea id="testEd"></textarea></div>
+        <div id="tp-mcpcfg" class="p-4 hidden">
+            <div class="space-y-4">
+                <div><label class="lbl" for="mcpMSel">MCP method</label><select id="mcpMSel" class="inp mono" onchange="$('mcpCustDiv').classList.toggle('hidden',this.value!=='custom')">
+                    <optgroup label="Lifecycle"><option value="initialize">initialize</option><option value="ping">ping</option></optgroup>
+                    <optgroup label="Tools"><option value="tools/list">tools/list</option><option value="tools/call" selected>tools/call</option></optgroup>
+                    <optgroup label="Resources"><option value="resources/list">resources/list</option><option value="resources/read">resources/read</option></optgroup>
+                    <optgroup label="Prompts"><option value="prompts/list">prompts/list</option><option value="prompts/get">prompts/get</option></optgroup>
+                    <optgroup label="Custom"><option value="custom">Custom…</option></optgroup>
+                </select></div>
+                <div id="mcpCustDiv" class="hidden"><input type="text" id="mcpCustM" aria-label="Custom MCP method" class="inp mono" placeholder="method/name"></div>
+                <div><span class="lbl">Params (JSON)</span><textarea id="mcpPEd"></textarea></div>
+                <div><label class="lbl" for="mcpRId">Request ID</label><div class="flex gap-2"><input type="text" id="mcpRId" class="inp mono flex-1" value="1"><button onclick="$('mcpRId').value=Math.floor(Math.random()*1e5)" class="btn">Random</button></div></div>
+                <div class="panel p-4"><div class="lbl">Templates</div><div class="flex flex-wrap gap-2">
+                    <button onclick="mcpTpl('init')" class="btn btn-sm">Initialize</button>
+                    <button onclick="mcpTpl('tools')" class="btn btn-sm">List tools</button>
+                    <button onclick="mcpTpl('call')" class="btn btn-sm">Call tool</button>
+                    <button onclick="mcpTpl('res')" class="btn btn-sm">Resources</button>
+                    <button onclick="mcpTpl('prompts')" class="btn btn-sm">Prompts</button>
+                    <button onclick="mcpTpl('ping')" class="btn btn-sm">Ping</button>
+                </div></div>
+            </div>
+        </div>
+    </div>
+    </section>
+
+    <div class="resizer" id="resizer"></div>
+
+    <!-- Response -->
+    <div class="pane flex flex-col overflow-hidden" id="respPanel" style="height:45%">
+        <div id="respTabs" class="strip"></div>
+        <div class="resp-head">
+            <div class="reading"><div class="level"><span id="rStat" class="reading-stat mono"></span><span class="sub">Status</span></div><div class="level"><span id="rTime" class="reading-fig mono"></span><span class="sub">Time</span></div><div class="level"><span id="rSize" class="reading-fig mono"></span><span class="sub">Size</span></div></div>
+            <div class="flex gap-1 items-center min-w-0">
+                <div class="field-icon"><i class="ms" data-i="search" aria-hidden="true"></i><input type="text" id="rFilter" placeholder="Find text or $.json.path" aria-label="Find in response" title="Ctrl+F. Enter = next match. Start with $ for a JSONPath filter (e.g. $.items[?(@.status=='ok')].id)" class="inp sm mono w-64 min-w-0" oninput="onRespFilter()" onkeydown="if(event.key==='Enter'){event.preventDefault();nextMatch(event.shiftKey)}else if(event.key==='Escape'){event.stopPropagation();this.value='';applyRespFilter()}"></div>
+                <span id="rFilterInfo" class="hint mono whitespace-nowrap"></span>
+                <button onclick="copyR()" title="Copy raw response" aria-label="Copy raw response" class="icon-btn"><i class="ms" data-i="content_copy" aria-hidden="true"></i></button><button onclick="prettyR()" title="Expand or collapse all" aria-label="Expand or collapse all" class="icon-btn"><i class="ms" data-i="unfold_more" aria-hidden="true"></i></button>
+            </div>
+        </div>
+        <div class="tabs flex-shrink-0">
+            <button class="tab rtab-active" data-r="rBody" onclick="swRT(this)">Body</button>
+            <button class="tab" data-r="rHdrs" onclick="swRT(this)">Headers</button>
+            <button class="tab" data-r="rTests" onclick="swRT(this)">Tests</button>
+            <button class="tab" data-r="rCons" onclick="swRT(this)">Console</button>
+            <button class="tab hidden" data-r="rStream" id="streamBtn" onclick="swRT(this)"><span class="mcp-badge">MCP</span>Stream</button>
+        </div>
+        <div class="flex-1 overflow-auto resp-body">
+            <div id="rp-rBody" class="p-4"><div id="rPlc" class="empty"><p class="empty-title">No response yet</p><p class="hint mt-1">Send a request with <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>. <kbd>F1</kbd> lists every shortcut.</p></div><div id="rBodyHost"></div><div id="rFilterRes" class="hidden"></div></div>
+            <div id="rp-rHdrs" class="p-4 hidden"><table class="w-full"><thead><tr class="text-muted rule-b"><th class="text-left py-2 pr-4 font-medium">Name</th><th class="text-left py-2 font-medium">Value</th></tr></thead><tbody id="rHdrTb"></tbody></table></div>
+            <div id="rp-rTests" class="p-4 hidden"><div id="rTestEl" class="space-y-2"></div></div>
+            <div id="rp-rCons" class="p-4 hidden"><div class="flex justify-between items-center mb-2"><span class="sub">Console</span><button onclick="clearCons()" class="link-btn !text-xs">Clear</button></div><div id="consEl" class="mono space-y-1"></div></div>
+            <div id="rp-rStream" class="p-4 hidden"><div class="flex justify-between items-center mb-3"><span class="sub">MCP stream</span><button onclick="clearStrm()" class="link-btn !text-xs">Clear</button></div><div id="strmHost"></div></div>
+        </div>
+    </div>
+</div>
+</main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
