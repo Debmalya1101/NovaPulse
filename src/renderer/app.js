@@ -57,35 +57,129 @@ const errMsg=e=>String((e&&e.message)||e).replace(/^Error invoking remote method
 // Material Symbols icon; the glyph name lives in data-i so it never enters textContent.
 const ic=(n,c='')=>`<i class="ms ${c}" data-i="${n}" aria-hidden="true"></i>`;
 function synHL(j){return esc(j).replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,m=>{let c='j-n';if(/^"/.test(m))c=/:$/.test(m)?'j-k':'j-s';else if(/true|false/.test(m))c='j-n';else if(/null/.test(m))c='j-z';return`<span class="${c}">${m}</span>`})}
-// ==================== JSON TREE VIEW (expand/collapse) ====================
-function jvColor(v){if(v===null)return'<span class="j-z">null</span>';const t=typeof v;if(t==='number')return`<span class="j-n">${v}</span>`;if(t==='boolean')return`<span class="j-n">${v}</span>`;if(t==='string')return`<span class="j-s">"${esc(v)}"</span>`;return esc(String(v))}
-function jsonTreeHTML(v,depth){
-    if(v===null||typeof v!=='object')return jvColor(v);
-    const isArr=Array.isArray(v);
-    const keys=isArr?v.map((_,i)=>i):Object.keys(v);
-    const oc=isArr?'[':'{',cc=isArr?']':'}';
-    if(!keys.length)return`<span class="j-p">${oc}${cc}</span>`;
-    const n=keys.length;
-    const rows=keys.map((k,i)=>{
-        const val=v[k];
-        const keyHtml=isArr?'':`<span class="j-k">"${esc(String(k))}"</span><span class="j-p">: </span>`;
-        const comma=i===n-1?'':'<span class="j-p">,</span>';
-        return`<div style="padding-left:${(depth+1)*14}px">${keyHtml}${jsonTreeHTML(val,depth+1)}${comma}</div>`;
-    }).join('');
-    const label=isArr?`item${n>1?'s':''}`:`key${n>1?'s':''}`;
-    return`<span class="jt-node"><span class="jt-toggle" onclick="toggleJt(this)">${ic('expand_more')}</span><span class="j-p">${oc}</span><span class="jt-summary j-z text-xs" style="display:none;margin:0 4px">${n} ${label}</span><div class="jt-body">${rows}</div><div class="jt-closeline j-p" style="padding-left:${depth*14}px">${cc}</div></span>`;
+// Small inline JSON (MCP tool results, stream entries): highlighted text, no editor instance.
+function jsonPre(data){return`<pre class="json-pre mono">${synHL(JSON.stringify(data,null,2))}</pre>`}
+
+// ==================== MONACO (JSON editors + response viewer) ====================
+// Loaded through the AMD loader from vendor/. If it fails the app still works with plain textareas.
+const MONACO=new Promise(res=>{
+    try{require.config({paths:{vs:'vendor/monaco/vs'}});require(['vs/editor/editor.main'],()=>res(window.monaco),e=>{console.error(e);res(null)})}
+    catch(e){console.error(e);res(null)}
+}).then(async m=>{if(m)try{await document.fonts.load('400 13px "JetBrains Mono"')}catch{}return m});
+// Monaco themes take hex, so the Ribbon tokens are resolved through a canvas pixel.
+const tokHex=(()=>{let cx;return name=>{
+    cx??=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue(name).trim();cx.fillRect(0,0,1,1);
+    const[r,g,b,a]=cx.getImageData(0,0,1,1).data,h=n=>n.toString(16).padStart(2,'0');return'#'+h(r)+h(g)+h(b)+(a<255?h(a):'');
+}})();
+function monacoSetup(){
+    const t=tokHex,none='#00000000';
+    monaco.editor.defineTheme('ribbon',{base:'vs-dark',inherit:true,
+        rules:[
+            {token:'',foreground:t('--color-ink').slice(1)},
+            {token:'string.key.json',foreground:t('--color-cool').slice(1)},
+            {token:'string.value.json',foreground:t('--color-ink-2').slice(1)},
+            {token:'number.json',foreground:t('--color-ink').slice(1)},
+            {token:'keyword.json',foreground:t('--color-accent').slice(1)},
+            {token:'delimiter.bracket.json',foreground:t('--color-muted').slice(1)},
+            {token:'delimiter.array.json',foreground:t('--color-muted').slice(1)},
+            {token:'delimiter.colon.json',foreground:t('--color-muted').slice(1)},
+            {token:'delimiter.comma.json',foreground:t('--color-muted').slice(1)},
+            {token:'keyword.js',foreground:t('--color-cool').slice(1)},
+            {token:'string.js',foreground:t('--color-ink-2').slice(1)},
+            {token:'number.js',foreground:t('--color-ink').slice(1)},
+            {token:'comment.js',foreground:t('--color-muted').slice(1),fontStyle:'italic'},
+            {token:'regexp.js',foreground:t('--color-accent').slice(1)},
+            {token:'delimiter.js',foreground:t('--color-muted').slice(1)},
+            {token:'delimiter.bracket.js',foreground:t('--color-muted').slice(1)}
+        ],
+        colors:{
+            'editor.background':t('--color-paper-3'),'editor.foreground':t('--color-ink'),
+            'editorGutter.background':t('--color-paper-3'),'editorLineNumber.foreground':t('--color-muted'),'editorLineNumber.activeForeground':t('--color-ink-2'),
+            'editorCursor.foreground':t('--color-accent'),'editor.selectionBackground':t('--color-accent-soft'),'editor.inactiveSelectionBackground':t('--color-hover'),
+            'editor.selectionHighlightBackground':t('--color-hover'),'editor.lineHighlightBackground':t('--color-hover'),'editor.lineHighlightBorder':none,
+            'editor.findMatchBackground':t('--color-accent-soft'),'editor.findMatchBorder':t('--color-accent'),'editor.findMatchHighlightBackground':t('--color-accent-soft'),
+            'editorIndentGuide.background1':t('--color-rule'),'editorIndentGuide.activeBackground1':t('--color-rule-2'),
+            'editorBracketMatch.background':none,'editorBracketMatch.border':t('--color-muted'),
+            'editorBracketHighlight.foreground1':t('--color-muted'),'editorBracketHighlight.foreground2':t('--color-muted'),'editorBracketHighlight.foreground3':t('--color-muted'),
+            'editorBracketHighlight.foreground4':t('--color-muted'),'editorBracketHighlight.foreground5':t('--color-muted'),'editorBracketHighlight.foreground6':t('--color-muted'),
+            'editorError.foreground':t('--color-bad'),'editorWarning.foreground':t('--color-accent'),
+            'editorWidget.background':t('--color-paper-2'),'editorWidget.border':t('--color-rule-2'),'editorWidget.foreground':t('--color-ink'),
+            'editorHoverWidget.background':t('--color-paper-2'),'editorHoverWidget.border':t('--color-rule-2'),
+            'editorSuggestWidget.background':t('--color-paper-2'),'editorSuggestWidget.border':t('--color-rule-2'),'editorSuggestWidget.selectedBackground':t('--color-accent-soft'),
+            'input.background':t('--color-paper-3'),'input.border':t('--color-field-edge'),'input.foreground':t('--color-ink'),'inputOption.activeBackground':t('--color-accent-soft'),'inputOption.activeBorder':t('--color-accent'),
+            'list.hoverBackground':t('--color-hover'),'list.activeSelectionBackground':t('--color-accent-soft'),'list.activeSelectionForeground':t('--color-ink'),'list.focusBackground':t('--color-accent-soft'),
+            'menu.background':t('--color-paper-2'),'menu.foreground':t('--color-ink'),'menu.selectionBackground':t('--color-accent-soft'),'menu.selectionForeground':t('--color-ink'),'menu.separatorBackground':t('--color-rule-2'),
+            'scrollbarSlider.background':t('--color-rule-2'),'scrollbarSlider.hoverBackground':t('--color-muted'),'scrollbarSlider.activeBackground':t('--color-muted'),
+            'focusBorder':none,'foldingBackground':none,'editor.foldBackground':none,'editorOverviewRuler.border':none
+        }});
+    // `{{var}}` placeholders are not valid JSON, so the body editor must not flag them.
+    const L=monaco.languages,json=L.json||monaco.json,ts=L.typescript||monaco.typescript;
+    json?.jsonDefaults.setDiagnosticsOptions({validate:false});
+    // Scripts run inside an async function (top-level await and return are legal), so only syntax errors are reported.
+    ts?.javascriptDefaults.setDiagnosticsOptions({noSemanticValidation:true,noSyntaxValidation:false});
+    ts?.javascriptDefaults.setCompilerOptions({allowNonTsExtensions:true,target:ts.ScriptTarget.ES2022});
 }
-function jsonTree(data){return`<div class="json-tree mono">${jsonTreeHTML(data,0)}</div>`}
-function setJtCollapsed(node,collapsed){
-    node.classList.toggle('jt-collapsed',collapsed);
-    const t=node.querySelector(':scope > .jt-toggle > .ms');if(t)t.dataset.i=collapsed?'chevron_right':'expand_more';
-    const b=node.querySelector(':scope > .jt-body');if(b)b.style.display=collapsed?'none':'';
-    const cl=node.querySelector(':scope > .jt-closeline');if(cl)cl.style.display=collapsed?'none':'';
-    const s=node.querySelector(':scope > .jt-summary');if(s)s.style.display=collapsed?'inline':'none';
+const moBase=()=>({theme:'ribbon',fontFamily:getComputedStyle(document.documentElement).getPropertyValue('--font-outlier'),fontSize:13,lineHeight:21,tabSize:2,insertSpaces:true,
+    minimap:{enabled:false},automaticLayout:true,scrollBeyondLastLine:false,wordWrap:'on',padding:{top:8,bottom:8},lineNumbersMinChars:3,glyphMargin:false,
+    renderLineHighlight:'none',overviewRulerLanes:0,hideCursorInOverviewRuler:true,overviewRulerBorder:false,fixedOverflowWidgets:true,stickyScroll:{enabled:false},
+    bracketPairColorization:{enabled:false},links:false,scrollbar:{verticalScrollbarSize:8,horizontalScrollbarSize:8,useShadows:false},
+    unicodeHighlight:{ambiguousCharacters:false,invisibleCharacters:false,nonBasicASCII:false},quickSuggestions:false,suggestOnTriggerCharacters:false});
+// Keys the app owns win over Monaco's built-ins (Ctrl+Enter = insert line, Ctrl+L = select line, Ctrl+H = replace, F1 = palette).
+function monacoAppKeys(ed,viewer){
+    const K=monaco.KeyCode,M=monaco.KeyMod.CtrlCmd,sim=(key,shiftKey)=>()=>onGlobalKey({ctrlKey:true,shiftKey:!!shiftKey,key,preventDefault(){}});
+    ed.addCommand(M|K.Enter,sim('Enter'));ed.addCommand(M|K.KeyL,sim('l'));ed.addCommand(M|K.KeyH,sim('h'));ed.addCommand(M|K.Period,sim('.'));
+    ed.addCommand(K.F1,()=>openShortcuts());
+    if(viewer)ed.addCommand(M|K.KeyF,sim('f'));
 }
-function toggleJt(el){setJtCollapsed(el.parentElement,!el.parentElement.classList.contains('jt-collapsed'))}
-function toggleAllJt(c){if(!c)return;const nodes=c.querySelectorAll('.jt-node');if(!nodes.length)return toast('Not JSON','warning');const anyExpanded=[...nodes].some(n=>!n.classList.contains('jt-collapsed'));nodes.forEach(n=>setJtCollapsed(n,anyExpanded))}
-function toast(msg,type='info'){const i={success:'check_circle',error:'error',info:'info',warning:'warning'};const k=i[type]?type:'info';const t=document.createElement('div');t.className=`toast toast-${k}`;t.innerHTML=ic(i[k]);const s=document.createElement('span');s.textContent=msg;t.appendChild(s);$('toastBox').appendChild(t);setTimeout(()=>t.remove(),3000)}
+// The editors keep a small getValue/setValue/refresh API so the rest of the app is unchanged; text is always LF.
+function mkEditor(host,language,opts={}){
+    if(!window.monaco){const t=document.createElement('textarea');t.className='inp mono';t.rows=12;t.spellcheck=false;t.placeholder=opts.placeholder||'';t.setAttribute('aria-label',opts.ariaLabel||'');host.append(t);return{getValue:()=>t.value,setValue:v=>{t.value=v??''},refresh(){}}}
+    const ed=monaco.editor.create(host,{...moBase(),language,value:'',renderLineHighlight:'line',...opts});
+    monacoAppKeys(ed,false);
+    return{ed,getValue:()=>ed.getValue({preserveBOM:false,lineEnding:'\n'}),setValue:v=>ed.setValue(String(v??'')),refresh:()=>ed.layout()};
+}
+// One read-only viewer is shared by all response tabs; each tab owns a text model and its scroll/fold state.
+const RV={ed:null,host:null,cur:null,dec:null,curDec:null,fmodel:null};
+function rvInit(){
+    if(RV.ed)return;
+    RV.host=document.createElement('div');RV.host.className='rv-host';
+    RV.ed=monaco.editor.create(RV.host,{...moBase(),language:'json',readOnly:true,domReadOnly:true,readOnlyMessage:{value:'The response is read-only'},folding:true,showFoldingControls:'always'});
+    monacoAppKeys(RV.ed,true);
+}
+function mountViewer(s){
+    rvInit();
+    if(RV.cur&&RV.cur!==s&&RV.cur.model&&RV.ed.getModel()===RV.cur.model)RV.cur.viewState=RV.ed.saveViewState();
+    const same=RV.cur===s;RV.cur=s;
+    if(RV.host.parentElement!==s.bodyEl)s.bodyEl.append(RV.host);
+    const want=same&&RV.fmodel?RV.fmodel:s.model;
+    if(RV.ed.getModel()!==want){RV.ed.setModel(want);if(want===s.model&&s.viewState)RV.ed.restoreViewState(s.viewState)}
+    RV.ed.layout();
+}
+function disposeModel(s){
+    if(s.model){if(RV.cur===s){RV.cur=null;RV.dec?.clear();RV.dec=null}s.model.dispose();s.model=null}
+    s.viewState=null;s.folded=false;s.bodyEl.className='mono whitespace-pre-wrap';
+}
+/** Text of a response as shown (the viewer's text for bodies, the DOM text for messages). */
+const respText=s=>s?.model?s.model.getValue():s?.bodyEl.innerText||'';
+// Toasts: success and info stay 5 s, warnings 8 s, errors until dismissed. A toast waits while the pointer is on it or the window is unfocused, so it is never missed.
+function toast(msg,type='info'){
+    const meta={success:['check','Success'],error:['close','Failed'],info:['notifications','Info'],warning:['priority_high','Warning']};
+    const k=meta[type]?type:'info',box=$('toastBox'),key=k+'|'+msg,total=k==='error'?0:k==='warning'?8000:5000;
+    box.querySelectorAll('.toast').forEach(o=>{if(o.dataset.key===key)o.remove()});
+    while(box.children.length>=5)box.firstChild.remove();
+    const t=document.createElement('div');t.className=`toast toast-${k}${total?'':' toast-sticky'}`;t.dataset.key=key;t.setAttribute('role',k==='error'?'alert':'status');
+    t.innerHTML=`${ic(meta[k][0])}<div class="toast-body"><div class="toast-title">${meta[k][1]}</div><div class="toast-msg"></div></div><button class="toast-x" aria-label="Dismiss notification">${ic('close')}</button><span class="toast-bar"></span>`;
+    t.querySelector('.toast-msg').textContent=msg;t.style.setProperty('--toast-ms',total+'ms');
+    let left=total,since=0,timer=0;const hold={hover:false,blur:!document.hasFocus()};
+    const close=()=>{clearTimeout(timer);window.removeEventListener('focus',onFocus);if(!t.isConnected||t.classList.contains('out'))return;t.classList.add('out');setTimeout(()=>t.remove(),220)};
+    const sync=()=>{clearTimeout(timer);const held=hold.hover||hold.blur;t.classList.toggle('paused',held);if(!total)return;if(held){if(since){left-=Date.now()-since;since=0}}else{since=Date.now();timer=setTimeout(close,Math.max(left,800))}};
+    const onFocus=()=>{hold.blur=false;sync()};
+    t.addEventListener('mouseenter',()=>{hold.hover=true;sync()});t.addEventListener('mouseleave',()=>{hold.hover=false;sync()});
+    t.querySelector('.toast-x').addEventListener('click',close);
+    if(hold.blur)window.addEventListener('focus',onFocus,{once:true});
+    box.appendChild(t);sync();
+}
 function openM(id){$(id).classList.remove('hidden')}
 function closeM(id){$(id).classList.add('hidden')}
 
@@ -239,17 +333,24 @@ function showSavedFile(){const s=curResp();if(s?.savedPath)NP.files.show(s.saved
 function renderBinaryResp(s,blob,filename,ct,savedPath){s.blob=blob;s.filename=filename;s.savedPath=savedPath||'';s.raw='';s.bodyEl.innerHTML=`<div class="empty">${ic('deployed_code','ms-lg text-muted')}<p class="empty-title mt-2 mono break-all">${esc(filename)}</p><p class="hint mt-1 mono">${esc(ct||'application/octet-stream')}</p><p class="hint mono">${fmtB(blob.size)}</p><p class="hint mt-3">Binary content can't be displayed here.</p>${savedPath?`<p class="hint text-ok mt-2 break-all">Saved to ${esc(savedPath)}</p>`:''}<div class="mt-4 flex gap-2 justify-center">${savedPath?`<button onclick="showSavedFile()" class="btn">${ic('folder_open','ms-sm')}Show in folder</button>`:''}<button onclick="reDownload()" class="btn btn-primary">${ic('download','ms-sm')}Save as</button></div></div>`}
 
 // ==================== LARGE TEXT RESPONSES ====================
-// A JSON tree builds DOM nodes for every value; above these sizes plain text is shown instead (and truncated for display).
-const TREE_MAX_CHARS=1_000_000,TEXT_MAX_CHARS=5_000_000;
+// The viewer virtualises lines, so big bodies stay responsive. Above PRETTY_MAX the JSON is shown as received (no re-format); above VIEW_MAX it is cut for display.
+const PRETTY_MAX=10_000_000,VIEW_MAX=20_000_000;
 function renderTextBody(s,text){
-    s.raw=text;
-    if(text.length<=TREE_MAX_CHARS){try{s.bodyEl.innerHTML=jsonTree(JSON.parse(text));return}catch{}}
-    if(text.length<=TREE_MAX_CHARS){s.bodyEl.textContent=text;return}
-    const note=document.createElement('div');note.className='resp-note';
-    note.innerHTML=`Large response (${fmtB(new Blob([text]).size)}) — shown as plain text${text.length>TEXT_MAX_CHARS?', first 5 MB only':''}. Copy and Save include everything.<button onclick="showTreeAnyway()">Show as JSON tree</button><button onclick="saveRespText()">Save to file…</button>`;
-    s.bodyEl.replaceChildren(note,document.createTextNode(text.length>TEXT_MAX_CHARS?text.slice(0,TEXT_MAX_CHARS)+'\n…':text));
+    disposeModel(s);s.raw=text;
+    if(!window.monaco){s.bodyEl.textContent=text.length>VIEW_MAX?text.slice(0,VIEW_MAX)+'\n…':text;return}
+    let shown=text,lang='plaintext',pretty=false;
+    if(text.length<=PRETTY_MAX){try{shown=JSON.stringify(JSON.parse(text),null,2);lang='json';pretty=true}catch{}}
+    if(!pretty&&/^\s*[{[]/.test(text))lang='json';
+    const cut=shown.length>VIEW_MAX;if(cut)shown=shown.slice(0,VIEW_MAX)+'\n…';
+    s.model=monaco.editor.createModel(shown,lang);
+    s.bodyEl.className='rv';s.bodyEl.replaceChildren();
+    if(cut||(!pretty&&text.length>PRETTY_MAX)){
+        const note=document.createElement('div');note.className='resp-note';
+        note.innerHTML=`Large response (${fmtB(new Blob([text]).size)}) — ${cut?'first 20 MB shown':'shown as received, not re-formatted'}. Copy and Save include everything.<button onclick="saveRespText()">Save to file…</button>`;
+        s.bodyEl.append(note);
+    }
+    if(s===curResp())mountViewer(s);
 }
-function showTreeAnyway(){const s=curResp();if(!s?.raw)return;let data;try{data=JSON.parse(s.raw)}catch{return toast('Not valid JSON','warning')}toast('Rendering… this can take a while','info');setTimeout(()=>{s.bodyEl.innerHTML=jsonTree(data)},30)}
 async function saveRespText(){const s=curResp();if(!s?.raw)return;const isJson=/^\s*[{[]/.test(s.raw);try{const p=await NP.dialog.saveFile(`response.${isJson?'json':'txt'}`,new TextEncoder().encode(s.raw));if(p)toast('Saved to '+p,'success')}catch(e){toast(errMsg(e),'error')}}
 
 // ==================== VARIABLES ====================
@@ -500,7 +601,7 @@ function renderInheritInfo(){
         :`No auth is set on the parent folders or the collection, so nothing will be sent.${top?` <button class="link-btn ml-1" onclick="openFolderSettings('${top.id}')">Set collection auth</button>`:''}`;
 }
 
-// CodeMirror normalises CRLF to LF; keep the stored text when only line endings differ so viewing never rewrites files.
+// Editors keep their text on setValue; keepEol (below) restores stored CRLF when only line endings differ so viewing never rewrites files.
 const keepEol=(orig,val)=>typeof orig==='string'&&orig!==val&&orig.replace(/\r\n?/g,'\n')===val?orig:val;
 function formReq(){return{method:$('mSel').value,url:$('urlInp').value,params:getKV('pList'),pathVars:getPathVars(),headers:getKV('hList'),
     body:{type:document.querySelector('[name="bType"]:checked').value,json:Ed.bj.getValue(),raw:Ed.br.getValue(),formData:getFD(),urlEncoded:getKV('ueList')},
@@ -680,7 +781,7 @@ async function mcpPost(payload,signal){
     if(match||!waiter){waiter?.cancel();return{resp,data:match||null}}
     return{resp,data:await waiter.promise};
 }
-async function mcpConnect(){const url=rv($('mcpUrl').value.trim()),tr=document.querySelector('[name="mcpTr"]:checked').value;let ch={};try{const c=$('mcpHdrs').value.trim();if(c)ch=JSON.parse(c)}catch{return toast('Invalid JSON','error')}
+async function mcpConnect(){const url=rv($('mcpUrl').value.trim()),tr=document.querySelector('[name="mcpTr"]:checked').value;let ch={};try{const c=Ed.mcpH.getValue().trim();if(c)ch=JSON.parse(c)}catch{return toast('Invalid JSON','error')}
     if(S.mcpConn)mcpDisconnect();
     $('mcpStatus').innerHTML=`<span class="text-muted">${ic('progress_activity','ms-sm animate-spin align-middle')} Connecting</span>`;
     try{
@@ -702,7 +803,7 @@ async function mcpRefresh(){if(!S.mcpConn)return;const cap=$('mcpCapEl');cap.inn
     cap.innerHTML=all.length?all.map((it,i)=>`<div class="mcp-tool-card" tabindex="0" role="button" onclick="openToolIdx(${i})"><div class="flex items-center gap-2"><span class="tag-${esc(it.type)}">${esc(it.type)}</span><span class="text-xs font-medium truncate">${esc(it.name)}</span></div>${it.desc?`<div class="hint mt-1 truncate">${esc(it.desc)}</div>`:''}</div>`).join(''):'<div class="hint">None</div>'}
 function openToolIdx(i){if(mcpItems[i])openTool(mcpItems[i])}
 function openTool(it){$('toolTitle').textContent=`${it.type}: ${it.name}`;$('toolDesc').textContent=it.desc||'';$('toolResult').classList.add('hidden');const pd=$('toolParams');if(it.type==='tool'&&it.data.inputSchema?.properties){const props=it.data.inputSchema.properties,req=it.data.inputSchema.required||[];pd.innerHTML=Object.entries(props).map(([k,v])=>`<div><label class="lbl">${esc(k)} ${req.includes(k)?'<span class="text-bad">*</span>':''}</label>${Array.isArray(v?.enum)?`<select class="inp mono" data-p="${esc(k)}">${v.enum.map(e=>`<option>${esc(e)}</option>`).join('')}</select>`:`<input type="text" class="inp mono" data-p="${esc(k)}">`}</div>`).join('');pd.dataset.tool=it.name;pd.dataset.tp='tool'}else if(it.type==='resource'){pd.innerHTML=`<div><label class="lbl">URI</label><input type="text" class="inp mono" data-p="uri" value="${esc(it.data.uri||'')}"></div>`;pd.dataset.tp='resource'}else if(it.type==='tool'){pd.innerHTML='<div class="hint">No arguments</div>';pd.dataset.tool=it.name;pd.dataset.tp='tool'}else{const args=Array.isArray(it.data.arguments)?it.data.arguments:[];pd.innerHTML=args.map(a=>`<div><label class="lbl">${esc(a.name)}</label><input type="text" class="inp mono" data-p="${esc(a.name)}"></div>`).join('')||'<div class="hint">No arguments</div>';pd.dataset.tp='prompt';pd.dataset.pn=it.name}openM('toolModal')}
-async function execTool(){const pd=$('toolParams'),tp=pd.dataset.tp;try{let res;if(tp==='tool'){const a={};pd.querySelectorAll('[data-p]').forEach(el=>{const v=el.value.trim();if(v)a[el.dataset.p]=isNaN(v)?v:+v});res=await mcpRpc('tools/call',{name:pd.dataset.tool,arguments:a})}else if(tp==='resource')res=await mcpRpc('resources/read',{uri:pd.querySelector('[data-p="uri"]').value});else{const a={};pd.querySelectorAll('[data-p]').forEach(el=>{if(el.value.trim())a[el.dataset.p]=el.value.trim()});res=await mcpRpc('prompts/get',{name:pd.dataset.pn,arguments:a})}$('toolResult').classList.remove('hidden');$('toolResultBody').innerHTML=jsonTree(res)}catch(e){$('toolResult').classList.remove('hidden');$('toolResultBody').innerHTML=`<span class="text-bad">${esc(errMsg(e))}</span>`}}
+async function execTool(){const pd=$('toolParams'),tp=pd.dataset.tp;try{let res;if(tp==='tool'){const a={};pd.querySelectorAll('[data-p]').forEach(el=>{const v=el.value.trim();if(v)a[el.dataset.p]=isNaN(v)?v:+v});res=await mcpRpc('tools/call',{name:pd.dataset.tool,arguments:a})}else if(tp==='resource')res=await mcpRpc('resources/read',{uri:pd.querySelector('[data-p="uri"]').value});else{const a={};pd.querySelectorAll('[data-p]').forEach(el=>{if(el.value.trim())a[el.dataset.p]=el.value.trim()});res=await mcpRpc('prompts/get',{name:pd.dataset.pn,arguments:a})}$('toolResult').classList.remove('hidden');$('toolResultBody').innerHTML=jsonPre(res)}catch(e){$('toolResult').classList.remove('hidden');$('toolResultBody').innerHTML=`<span class="text-bad">${esc(errMsg(e))}</span>`}}
 function saveToolAsReq(){const pd=$('toolParams'),tp=pd.dataset.tp;let method='tools/call',params={};if(tp==='tool'){const a={};pd.querySelectorAll('[data-p]').forEach(el=>{if(el.value.trim())a[el.dataset.p]=el.value.trim()});params={name:pd.dataset.tool,arguments:a}}else if(tp==='resource'){method='resources/read';params={uri:pd.querySelector('[data-p="uri"]').value}}else{method='prompts/get';const a={};pd.querySelectorAll('[data-p]').forEach(el=>{if(el.value.trim())a[el.dataset.p]=el.value.trim()});params={name:pd.dataset.pn,arguments:a}}const r=newR('MCP',$('toolTitle').textContent);r.url=S.mcpConn?.url||'http://localhost:3000';r.body.type='json';r.mcpCfg={method,params:JSON.stringify(params,null,2),custom:''};if(S.collections.length)S.collections[0].items.push(r);save();renderSB();loadR(r.id);closeM('toolModal')}
 
 // ==================== APPLY AUTH TO HEADERS ====================
@@ -767,7 +868,7 @@ function respFor(req){
 function abortResp(s){if(s.sseId){sseStop(s.sseId);s.sseId=null}if(s.ac){s.ac.abort();s.ac=null}}
 function beginResp(req){
     const s=respFor(req);
-    abortResp(s);
+    abortResp(s);disposeModel(s);
     Object.assign(s,{loading:true,startedAt:Date.now(),stat:{text:'',color:''},time:'',size:'',headers:[],tests:[],logs:[],raw:'',blob:null,filename:'',savedPath:'',events:0,
         stream:s.method==='MCP'||s.method==='SSE',ac:new AbortController(),sseId:null});
     s.bodyEl.innerHTML=`<span class="text-muted">${ic('progress_activity','ms-sm animate-spin align-middle')} Waiting for response</span>`;
@@ -780,7 +881,7 @@ function endResp(s,ac){if(s.ac!==ac)return;s.loading=false;s.ac=null;saveRespons
 function setRespStatus(s,resp,dur,size){s.stat={text:`${resp.status} ${resp.statusText}`,color:resp.ok?'text-ok':'text-bad',short:String(resp.status)};s.time=fmtDur(dur);s.size=size?fmtB(size):''}
 function setRespError(s,e,t0){s.stat=ERR_STAT;s.time=fmtDur(Math.round(performance.now()-t0));s.size='';s.bodyEl.innerHTML=`<span class="text-bad font-medium">${esc(errMsg(e))}</span>\n\n<span class="text-muted">Check that the server is running and the URL is correct.</span>`;s.logs.push({t:'error',m:errMsg(e)})}
 function switchRespTab(id){if(RESP.has(id)){activeRespId=id;renderResp()}}
-function closeRespTab(id){const s=RESP.get(id);if(!s)return;abortResp(s);s.loading=false;RESP.delete(id);const idx=respOrder.indexOf(id);respOrder.splice(idx,1);if(activeRespId===id)activeRespId=respOrder[Math.min(idx,respOrder.length-1)]??null;renderResp();saveResponsesSoon()}
+function closeRespTab(id){const s=RESP.get(id);if(!s)return;abortResp(s);disposeModel(s);s.loading=false;RESP.delete(id);const idx=respOrder.indexOf(id);respOrder.splice(idx,1);if(activeRespId===id)activeRespId=respOrder[Math.min(idx,respOrder.length-1)]??null;renderResp();saveResponsesSoon()}
 function renderRespTabs(){
     const c=$('respTabs');
     if(!respOrder.length){c.innerHTML='<div class="hint px-2 py-2">No responses yet. Send a request.</div>';return}
@@ -804,6 +905,8 @@ function renderResp(){
     const s=curResp();
     $('rPlc').classList.toggle('hidden',!!s);
     $('rBodyHost').replaceChildren(...(s?[s.bodyEl]:[]));
+    $('rp-rBody').classList.toggle('rv-fill',!!s?.model);
+    if(s?.model)mountViewer(s);
     $('strmHost').replaceChildren(...(s?[s.strmEl]:[]));
     paintRespStatus(s);
     $('rHdrTb').innerHTML=(s?.headers||[]).map(([k,v])=>`<tr class="rule-b"><td class="py-1 pr-4 mono text-cool">${esc(k)}</td><td class="py-1 mono">${esc(v)}</td></tr>`).join('');
@@ -813,7 +916,7 @@ function renderResp(){
     syncSendBtn();
     // Re-apply the response search when another response is shown or this one finished.
     const sig=s?`${s.id}:${s.startedAt||0}:${!!s.loading}`:'';
-    if(sig!==filterSig){filterSig=sig;if($('rFilter').value.trim()||filterState.el)applyRespFilter()}
+    if(sig!==filterSig){filterSig=sig;if($('rFilter').value.trim()||filterState.on)applyRespFilter()}
 }
 // Send/Stop reflect the request currently open in the editor.
 function syncSendBtn(){const busy=!!RESP.get(S.activeId||SCRATCH_ID)?.loading;$('sendBtn').disabled=busy;$('sendSp').classList.toggle('hidden',!busy);$('stopBtn').classList.toggle('hidden',!busy)}
@@ -927,17 +1030,17 @@ function stopResp(s){
 function stopReq(){stopResp(RESP.get(S.activeId||SCRATCH_ID))}
 
 // ==================== HELPERS ====================
-function addStrm(s,type,data){const icons={request:'call_made',response:'call_received',message:'chat',error:'error'};s.strmEl.insertAdjacentHTML('beforeend',`<div class="mcp-stream-entry strm-${esc(type)} pl-3 py-2"><div class="flex items-center gap-2 mb-1">${ic(icons[type]||'circle','ms-sm text-muted')}<span class="sub">${esc(type)}</span><span class="hint mono">${new Date().toLocaleTimeString()}</span></div><div class="text-xs max-h-60 overflow-auto">${data!==null&&typeof data==='object'?jsonTree(data):`<pre class="whitespace-pre-wrap">${esc(String(data))}</pre>`}</div></div>`)}
+function addStrm(s,type,data){const icons={request:'call_made',response:'call_received',message:'chat',error:'error'};s.strmEl.insertAdjacentHTML('beforeend',`<div class="mcp-stream-entry strm-${esc(type)} pl-3 py-2"><div class="flex items-center gap-2 mb-1">${ic(icons[type]||'circle','ms-sm text-muted')}<span class="sub">${esc(type)}</span><span class="hint mono">${new Date().toLocaleTimeString()}</span></div><div class="text-xs max-h-60 overflow-auto">${data!==null&&typeof data==='object'?jsonPre(data):`<pre class="whitespace-pre-wrap">${esc(String(data))}</pre>`}</div></div>`)}
 function clearStrm(){const s=curResp();if(s)s.strmEl.innerHTML=''}
 function clearCons(){const s=curResp();if(s)s.logs=[];$('consEl').innerHTML=''}
 function renderTests(r){const el=$('rTestEl');if(!r.length){el.innerHTML='<div class="empty">No tests ran for this response.</div>';return}const p=r.filter(t=>t.ok).length;el.innerHTML=`<div class="mb-3 flex gap-4 mono"><span class="text-ok flex items-center gap-1">${ic('check','ms-sm')}${p} passed</span><span class="text-bad flex items-center gap-1">${ic('close','ms-sm')}${r.length-p} failed</span></div>${r.map(t=>`<div class="test-row ${t.ok?'test-pass':'test-fail'}">${ic(t.ok?'check_circle':'cancel',t.ok?'ms-sm text-ok':'ms-sm text-bad')}<span>${esc(t.n)}</span>${t.e?` <span class="text-bad text-xs ml-2">${esc(t.e)}</span>`:''}</div>`).join('')}`}
 function renderCon(logs){const el=$('consEl');if(!logs.length){el.innerHTML='<div class="empty">No console output.</div>';return}const c={log:'text-ink',error:'text-bad',warn:'text-accent',info:'text-cool'};const i={error:'error',warn:'warning'};el.innerHTML=logs.map(l=>`<div class="${c[l.t]||c.log} whitespace-pre-wrap flex gap-2">${ic(i[l.t]||'chevron_right','ms-sm mt-1')}<span>${esc(l.m)}</span></div>`).join('')}
 function copyR(){const s=curResp();if(!s)return;if(s.blob)return reDownload();NP.clipboard.writeText(s.raw||s.bodyEl.textContent).then(()=>toast('Copied','success'))}
-function prettyR(){toggleAllJt(curResp()?.bodyEl)}
+function prettyR(){const s=curResp();if(!s?.model||s.model.getLanguageId()!=='json')return toast('Not JSON','warning');if(RV.cur!==s)mountViewer(s);s.folded=!s.folded;RV.ed.getAction(s.folded?'editor.foldLevel2':'editor.unfoldAll').run()}
 
 // ==================== IMPORT/EXPORT ====================
 function handleImpFile(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async ev=>{try{await impJson(ev.target.result);closeM('importModal')}catch(err){toast(errMsg(err),'error')}};r.readAsText(f);e.target.value=''}
-async function impFromText(){const t=$('impText').value.trim();if(!t)return toast('Paste JSON','warning');try{await impJson(t);closeM('importModal');$('impText').value=''}catch(e){toast(errMsg(e),'error')}}
+async function impFromText(){const t=Ed.imp.getValue().trim();if(!t)return toast('Paste JSON','warning');try{await impJson(t);closeM('importModal');Ed.imp.setValue('')}catch(e){toast(errMsg(e),'error')}}
 function idsOf(item,out=[]){out.push(item.id);(item.items||[]).forEach(c=>idsOf(c,out));return out}
 async function impJson(s){
     const d=await NP.collections.convert(s);
@@ -1088,50 +1191,43 @@ function restoreResponses(data){
 }
 
 // ==================== RESPONSE SEARCH / JSONPATH FILTER ====================
-let filterTimer=null,filterSig='',filterState={el:null,marks:[],idx:-1};
+let filterTimer=null,filterSig='',filterState={on:false,ranges:[],idx:-1};
 function onRespFilter(){clearTimeout(filterTimer);filterTimer=setTimeout(applyRespFilter,200)}
-function clearMarks(el){if(!el)return;el.querySelectorAll('mark.np-hit').forEach(m=>m.replaceWith(document.createTextNode(m.textContent)));el.normalize()}
+function clearMarks(){RV.dec?.clear();RV.dec=null;RV.curDec?.clear();RV.curDec=null}
 function applyRespFilter(){
     clearTimeout(filterTimer);
-    clearMarks(filterState.el);filterState={el:null,marks:[],idx:-1};
-    const res=$('rFilterRes'),info=$('rFilterInfo');res.classList.add('hidden');res.replaceChildren();$('rBodyHost').classList.remove('hidden');info.textContent='';
+    clearMarks();filterState={on:false,ranges:[],idx:-1};
+    const info=$('rFilterInfo');info.textContent='';
     const s=curResp(),q=$('rFilter').value.trim();
+    // A JSONPath result is shown in the same viewer on its own model; leaving the filter brings the response back.
+    if(RV.fmodel){if(s?.model&&RV.ed?.getModel()===RV.fmodel)RV.ed.setModel(s.model);RV.fmodel.dispose();RV.fmodel=null}
     if(!s||!q||s.loading)return;
     if(q.startsWith('$')){
         let data;try{data=JSON.parse(s.raw)}catch{info.textContent='not JSON';return}
         let out;try{out=jsonPath(data,q)}catch(e){info.textContent=errMsg(e);return}
-        res.innerHTML=out.length?jsonTree(out.length===1?out[0]:out):'<span class="text-muted">No match</span>';
-        res.classList.remove('hidden');$('rBodyHost').classList.add('hidden');info.textContent=`${out.length} match${out.length===1?'':'es'}`;
+        mountViewer(s);
+        RV.fmodel=monaco.editor.createModel(out.length?JSON.stringify(out.length===1?out[0]:out,null,2):'No match',out.length?'json':'plaintext');
+        RV.ed.setModel(RV.fmodel);filterState.on=true;info.textContent=`${out.length} match${out.length===1?'':'es'}`;
         return;
     }
-    const marks=highlightText(s.bodyEl,q);filterState={el:s.bodyEl,marks,idx:-1};
-    if(!marks.length){info.textContent='0 found';return}
+    if(!s.model){info.textContent='nothing to search';return}
+    mountViewer(s);
+    const ranges=s.model.findMatches(q,false,false,false,null,false,2000).map(m=>m.range);
+    filterState={on:true,ranges,idx:-1};
+    if(!ranges.length){info.textContent='0 found';return}
+    RV.dec=RV.ed.createDecorationsCollection(ranges.map(range=>({range,options:{inlineClassName:'np-hit'}})));
     gotoMatch(0);
 }
-function highlightText(root,q){
-    const ql=q.toLowerCase(),out=[],LIMIT=2000;
-    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];
-    while(w.nextNode())nodes.push(w.currentNode);
-    for(const n of nodes){
-        if(out.length>=LIMIT)break;
-        const p=n.parentElement;if(p&&(p.classList.contains('jt-toggle')||p.classList.contains('jt-summary')))continue;
-        const t=n.nodeValue,tl=t.toLowerCase();let i=tl.indexOf(ql);if(i<0)continue;
-        const frag=document.createDocumentFragment();let last=0;
-        while(i>=0&&out.length<LIMIT){frag.append(t.slice(last,i));const m=document.createElement('mark');m.className='np-hit';m.textContent=t.slice(i,i+q.length);frag.append(m);out.push(m);last=i+q.length;i=tl.indexOf(ql,last)}
-        frag.append(t.slice(last));n.replaceWith(frag);
-    }
-    return out;
-}
 function gotoMatch(i){
-    const{marks}=filterState;if(!marks.length)return;
-    marks[filterState.idx]?.classList.remove('cur');
-    filterState.idx=(i+marks.length)%marks.length;
-    const m=marks[filterState.idx];
-    for(let n=m.closest('.jt-collapsed');n;n=n.parentElement?.closest('.jt-collapsed'))setJtCollapsed(n,false);
-    m.classList.add('cur');m.scrollIntoView({block:'center'});
-    $('rFilterInfo').textContent=`${filterState.idx+1}/${marks.length}${marks.length>=2000?'+':''}`;
+    const{ranges}=filterState;if(!ranges.length)return;
+    filterState.idx=(i+ranges.length)%ranges.length;
+    const r=ranges[filterState.idx];
+    // Setting the position also unfolds a region that hides the match.
+    RV.ed.setPosition(r.getStartPosition());RV.ed.revealRangeInCenterIfOutsideViewport(r);
+    (RV.curDec??=RV.ed.createDecorationsCollection()).set([{range:r,options:{inlineClassName:'np-hit-cur'}}]);
+    $('rFilterInfo').textContent=`${filterState.idx+1}/${ranges.length}${ranges.length>=2000?'+':''}`;
 }
-function nextMatch(back){if(!filterState.marks.length){applyRespFilter();return}gotoMatch(filterState.idx+(back?-1:1))}
+function nextMatch(back){if(!filterState.ranges.length){applyRespFilter();return}gotoMatch(filterState.idx+(back?-1:1))}
 
 /** JSONPath subset: $ . .. * [n] [n,m] [a:b] ['key'] [?(@.x == 1 && @.y)] with == != < <= > >= =~ /regex/. */
 function jsonPath(root,path){
@@ -1308,7 +1404,7 @@ function openFolderSettings(id){
     $('fsAuthNote').classList.toggle('hidden',!other);
     $('fsAuthNote').textContent=other?`This ${top?'collection':'folder'} uses "${other}" auth, which NovaPulse can't send. It stays in the file unless you pick another type here.`:'';
     swFsAuth();
-    $('fsPre').value=f.preScript||'';$('fsTest').value=f.testScript||'';
+    Ed.fsPre.setValue(f.preScript||'');Ed.fsTest.setValue(f.testScript||'');
     $('fsVarsBtn').classList.toggle('hidden',!top);$('fsVarList').innerHTML=(top?f.vars||[]:[]).map(fsVarRow).join('');
     swFsTab(document.querySelector('[data-fs="auth"]'));openM('folderModal');
 }
@@ -1317,7 +1413,7 @@ function saveFolderSettings(){
     // Leave "not set" alone when nothing was chosen, so saving without changes doesn't touch the file.
     if(!(f.auth==null&&(t==='inherit'||(top&&t==='none'))))
         f.auth=t==='inherit'?{type:'inherit'}:{type:t,bearer:$('fsTok').value,prefix:$('fsPrefix').value,headerName:$('fsHdr').value||'Authorization',basicUser:$('fsUser').value,basicPass:$('fsPass').value,akN:$('fsAkN').value,akV:$('fsAkV').value,akI:$('fsAkI').value==='query'?'query':'header'};
-    f.preScript=keepEol(f.preScript,$('fsPre').value);f.testScript=keepEol(f.testScript,$('fsTest').value);
+    f.preScript=keepEol(f.preScript,Ed.fsPre.getValue());f.testScript=keepEol(f.testScript,Ed.fsTest.getValue());
     if(top)f.vars=[...document.querySelectorAll('#fsVarList .fsv')].map(r=>({key:r.querySelector('.fsv-k').value.trim(),value:r.querySelector('.fsv-v').value,enabled:r.querySelector('.fsv-en').checked})).filter(v=>v.key);
     closeM('folderModal');save();renderSB();renderInheritInfo();toast('Settings saved','success');
 }
@@ -1357,12 +1453,19 @@ document.addEventListener('DOMContentLoaded',async()=>{
     updApiDirLabel();
     try{const h=await NP.data.load('history');if(Array.isArray(h))HIST=h.filter(x=>x&&typeof x.id==='string'&&/^[\w-]+$/.test(x.id)&&x.req&&typeof x.req==='object')}catch(e){console.error(e)}
     const restoreId=S.activeId;S.activeId=null;
-    const o={theme:'novapulse',lineNumbers:true,mode:'javascript',lineWrapping:true,tabSize:2,viewportMargin:Infinity};
-    Ed.bj=CodeMirror.fromTextArea($('bjEd'),{...o,mode:{name:'javascript',json:true}});
-    Ed.br=CodeMirror.fromTextArea($('brEd'),{...o,mode:'text/plain'});
-    Ed.pre=CodeMirror.fromTextArea($('preEd'),o);
-    Ed.test=CodeMirror.fromTextArea($('testEd'),o);
-    Ed.mcpP=CodeMirror.fromTextArea($('mcpPEd'),{...o,mode:{name:'javascript',json:true}});
+    // Monaco is loading since startup; if it failed the editors fall back to plain textareas.
+    if(await MONACO)monacoSetup();else toast('The code editor could not load; using plain text fields','warning');
+    Ed.bj=mkEditor($('bjEd'),'json');
+    Ed.br=mkEditor($('brEd'),'plaintext');
+    Ed.pre=mkEditor($('preEd'),'javascript');
+    Ed.test=mkEditor($('testEd'),'javascript');
+    Ed.mcpP=mkEditor($('mcpPEd'),'json');
+    Ed.fsPre=mkEditor($('fsPre'),'javascript',{ariaLabel:'Folder pre-request script'});
+    Ed.fsTest=mkEditor($('fsTest'),'javascript',{ariaLabel:'Folder post-response script'});
+    Ed.mcpH=mkEditor($('mcpHdrs'),'json',{ariaLabel:'MCP headers (JSON)',placeholder:'{"Authorization":"Bearer ..."}',lineNumbers:'off',folding:false,lineDecorationsWidth:8});
+    Ed.imp=mkEditor($('impText'),'plaintext',{ariaLabel:'Paste JSON or a curl command',placeholder:'Or paste JSON or a curl command',lineNumbers:'off',folding:false,lineDecorationsWidth:8});
+    // The import box holds JSON or a curl command; colour it to match.
+    Ed.imp.ed?.onDidChangeModelContent(()=>monaco.editor.setModelLanguage(Ed.imp.ed.getModel(),/^\s*[{[]/.test(Ed.imp.ed.getValue())?'json':/^\s*curl\b/i.test(Ed.imp.ed.getValue())?'shell':'plaintext'));
     const rz=$('resizer'),rp=$('respPanel'),mp=$('mainSplit');let sy,sh;
     rz.addEventListener('mousedown',e=>{sy=e.clientY;sh=rp.offsetHeight;document.addEventListener('mousemove',mm);document.addEventListener('mouseup',mu);e.preventDefault()});
     function mm(e){rp.style.height=Math.max(100,Math.min(sh+(sy-e.clientY),mp.offsetHeight-200))+'px'}

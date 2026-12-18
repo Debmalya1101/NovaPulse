@@ -15,10 +15,9 @@ function copy(src, dest) {
 fs.rmSync(path.join(out, 'codemirror'), { recursive: true, force: true });
 fs.rmSync(path.join(out, 'fonts'), { recursive: true, force: true });
 
-const cm = path.join(nm, 'codemirror');
-copy(path.join(cm, 'lib', 'codemirror.js'), path.join(out, 'codemirror', 'codemirror.js'));
-copy(path.join(cm, 'lib', 'codemirror.css'), path.join(out, 'codemirror', 'codemirror.css'));
-copy(path.join(cm, 'mode', 'javascript', 'javascript.js'), path.join(out, 'codemirror', 'javascript.js'));
+// Monaco (AMD build); it starts its own workers from blob URLs (CSP worker-src allows blob:).
+fs.rmSync(path.join(out, 'monaco'), { recursive: true, force: true });
+fs.cpSync(path.join(nm, 'monaco-editor', 'min', 'vs'), path.join(out, 'monaco', 'vs'), { recursive: true });
 
 const fonts = [
   { family: 'Instrument Sans', pkg: 'instrument-sans', prefix: 'instrument-sans', weights: [400, 500] },

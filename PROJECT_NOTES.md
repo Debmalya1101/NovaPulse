@@ -69,7 +69,7 @@ NovaPulse-Desktop/
 ├─ tailwind.config.js           theme: colours are the Ribbon tokens (CSS variables), no stock Tailwind palette
 ├─ .hallmark/backup-src/        copy of src (minus vendor), package.json and tailwind.config.js taken before the 2026-11-27 redesign (no git repo)
 ├─ PROJECT_NOTES.md             this file
-├─ scripts/build-vendor.js      copies CodeMirror + fonts from node_modules into src/renderer/vendor
+├─ scripts/build-vendor.js      copies Monaco (min/vs) + fonts from node_modules into src/renderer/vendor
 ├─ src/
 │  ├─ main/
 │  │  ├─ main.js                lifecycle, window, app:// protocol, security handlers, menu, flush-on-close
@@ -84,12 +84,12 @@ NovaPulse-Desktop/
 │  ├─ preload/preload.js        contextBridge API (window.novapulse)
 │  └─ renderer/
 │     ├─ index.html             markup (dialogs, API-folder modal, shell), strict CSP
-│     ├─ styles.css             Hallmark stamp + component styles (buttons, fields, tabs, modals, JSON/CodeMirror theme), all colours via tokens
+│     ├─ styles.css             Hallmark stamp + component styles (buttons, fields, tabs, modals, JSON/Monaco hosts), all colours via tokens
 │     ├─ tokens.css / base.css  Hallmark Ribbon (two-in-the-morning) tokens (palette, metal, shadows, type, spacing, motion) and base rules; imported by styles.css
 │     ├─ app.js                 original logic, ported (markup strings use the token classes + Material icons)
 │     ├─ sandbox.html/.js       isolated script runner (pm API)
 │     ├─ tailwind.input.css     Tailwind entry
-│     └─ vendor/                GENERATED (git-ignored): tailwind.css, fonts, CodeMirror
+│     └─ vendor/                GENERATED (git-ignored): tailwind.css, fonts, monaco
 └─ test/
    ├─ unit/postman.test.js      node:test unit tests
    └─ e2e/smoke.main.js         Electron end-to-end smoke test (artifacts in test/e2e/.tmp, git-ignored)
@@ -164,11 +164,11 @@ All features of `api_client_v2.html` v3.1 are kept with the same UI/UX:
 - Request tabs (open/close/switch, restored on restart).
 - Methods GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS + **MCP Call** + **SSE Stream**; colour-coded methods.
 - URL bar with `{{variables}}`, Enter / Ctrl+Enter to send, Ctrl+S to save, Stop button.
-- Params, Headers (with inherited-global-headers panel and badge), Body (None/JSON/Form Data/URL Encoded/Raw, CodeMirror editors), Auth (Token auth with prefix pills Bearer/Token/ZenApiKey/ApiKey/JWT/none + custom prefix, custom header name, live preview; Basic; API Key in header/query).
+- Params, Headers (with inherited-global-headers panel and badge), Body (None/JSON/Form Data/URL Encoded/Raw, Monaco editors; the JSON editors do not flag `{{var}}`), Auth (Token auth with prefix pills Bearer/Token/ZenApiKey/ApiKey/JWT/none + custom prefix, custom header name, live preview; Basic; API Key in header/query).
 - Pre-request / post-response scripts: `pm.variables`, `pm.environment`, `pm.globals`, `pm.collectionVariables`, `pm.info.requestName`, `pm.response.{code,status,headers,responseTime,text(),json()}`, `pm.test`, `pm.expect(...).to.{equal,eql,be.a/above/below,not.equal,include,have.property/lengthOf/status}`, `console.*`.
 - Environments (add/delete/switch) and global/collection variables.
 - Global headers modal: quick presets, enable/disable, scope, copy as JSON, header & tab badges; request headers override globals.
-- Response panel: status/time/size, collapsible JSON tree (expand/collapse all), copy raw, headers table, test results, console, MCP stream view, resizable split.
+- Response panel: status/time/size, response body in a read-only Monaco viewer (pretty-printed JSON with line numbers, code folding, expand/collapse-all button, JSON colours), text search with highlights and JSONPath filter, copy raw, headers table, test results, console, MCP stream view, resizable split.
 - Binary responses (zip, office, pdf, images, …) detected and saved as files.
 - MCP: connect (Streamable HTTP / SSE) with custom headers, server badge, tools/resources/prompts list, tool/resource/prompt execution modal, *Save as request*, MCP config tab with method list, custom method, params editor, request id, templates.
 - Import (Postman v2.x collection or NovaPulse workspace JSON, file or paste), Export (Postman v2.1), 💾 save all collections to a chosen folder.
@@ -178,7 +178,7 @@ All features of `api_client_v2.html` v3.1 are kept with the same UI/UX:
 
 ## 6. New features (desktop edition)
 
-- Native Windows desktop app (Electron), works fully offline; Tailwind, fonts and CodeMirror bundled locally (no CDN).
+- Native Windows desktop app (Electron), works fully offline; Tailwind, fonts and Monaco bundled locally (no CDN).
 - Collections live in, and auto-sync with, the API-details folder; live reload on external changes.
 - 📂 **API Details Folder** modal: current folder, loaded files, unreadable-file warnings, *Change Folder…*, *Open in Explorer*, *Reload from Disk*, *Show Config File*.
 - *+ Collection* (sidebar footer and collection context menu), *Show File in Explorer* for collections.
@@ -191,7 +191,7 @@ All features of `api_client_v2.html` v3.1 are kept with the same UI/UX:
 - Binary responses: auto-saved to Downloads (like the browser did) + *Show in Folder* + *Save As…*.
 - Window size/position remembered; single-instance lock (prevents two instances racing on the same files); app menu (File: open API/data folder, show config; View: reload F5, DevTools, zoom; Help: About).
 - Configurable request timeout (default 30 min, see §3); no CORS limitations.
-- **Response tabs** (one per request): every request gets its own response tab (method, name, status code / ERR / STOPPED / ENDED, spinner while running, ✕ to close). Re-sending reuses the request's tab; switching request tabs shows that request's response tab if it has one; clicking a response tab shows that response without changing the editor. Each tab keeps its own body (JSON tree state), headers, tests, console and MCP stream.
+- **Response tabs** (one per request): every request gets its own response tab (method, name, status code / ERR / STOPPED / ENDED, spinner while running, ✕ to close). Re-sending reuses the request's tab; switching request tabs shows that request's response tab if it has one; clicking a response tab shows that response without changing the editor. Each tab keeps its own body (text model, scroll and fold state), headers, tests, console and MCP stream.
 - **Concurrent requests**: a long-running request no longer blocks the app — open another request and send it while the first is still running. Send/Stop reflect the request open in the editor; Stop (or closing its response tab) aborts that request only. Requests are snapshotted at send time, so editing or switching tabs mid-flight can't change what is sent or which tab receives the result. Completion toasts include the request name.
 - Live elapsed timer (⏳ 2m 05s) for running requests; durations ≥ 1 min shown as `Xm YYs`.
 - In-app confirm/prompt dialogs (Enter/Esc).
@@ -200,7 +200,7 @@ All features of `api_client_v2.html` v3.1 are kept with the same UI/UX:
 
 - **Edit conflicts are detected.** If a collection file was changed by another program (VS Code, git pull, …) while NovaPulse has unsaved edits to it, a dialog asks: *Keep mine* (overwrite the file) or *Use disk version* (discard the app's edits). Nothing is overwritten silently any more.
 - **Save indicator** next to each collection in the sidebar: ✓ saved (hover = file + time), ⚠ red = save failed (hover = reason), ⚠ orange = conflict.
-- **Large responses**: above 1 MB the body is shown as plain text (display capped at 5 MB) with *Show as JSON tree* and *Save to file…*; *Copy* still copies everything. Responses above `maxResponseMB` are refused with a clear error. At most `maxResponseTabs` response tabs are kept.
+- **Large responses**: the Monaco viewer virtualises lines, so big bodies stay responsive. JSON up to 10M characters is pretty-printed; above that it is shown as received (with a note), and above 20M characters only the first 20M are displayed, with *Save to file…*; *Copy* still copies everything. Responses above `maxResponseMB` are refused with a clear error. At most `maxResponseTabs` response tabs are kept.
 - **Scripts can't freeze the app**: pre/post scripts run in a Worker inside the sandbox; one that stays busy longer than `scriptTimeoutMs` is stopped ("Script stopped: busy for more than Ns") and the next script works normally. Scripts may use `await`.
 - **`pm.sendRequest`** (Postman style: URL string or `{url, method, header, body:{mode:'raw'|'urlencoded'|'formdata'}}`, callback `(err, res)` or `await`). `{{variables}}` in it are resolved; the call goes through the main process like any request. Also `pm.variables.replaceIn()`, `.has()`.
 - **Self-signed HTTPS** allowed per host (`insecureHosts`), and **unsafe ports** (`allowedUnsafePorts`).
@@ -295,7 +295,7 @@ Removed: the `file://` origin warning banner and `python -m http.server` hint �
 | electron | 44.6.0 | runtime |
 | electron-builder | 26.15.3 | Windows packaging (NSIS + portable, x64) |
 | tailwindcss | 3.4.19 | compile the original Tailwind classes to `vendor/tailwind.css` |
-| codemirror | 5.65.21 | editors (same major/API as the original CDN 5.65.16) |
+| monaco-editor | 0.58.0 | JSON/raw/script editors and the response viewer (AMD build `min/vs` copied to `vendor/monaco`, about 17 MB, loads lazily; workers start from blob URLs, so the CSP has `worker-src 'self' blob:` and `font-src data:`) |
 | @fontsource/instrument-sans | 5.3.0 | Instrument Sans 400–500 (display: brand, titles, response figures), offline |
 | @fontsource/figtree | 5.3.0 | Figtree 400–500 (UI body and labels), offline |
 | @fontsource/jetbrains-mono | 5.3.0 | JetBrains Mono 400–500 (URLs, JSON, code), offline |
@@ -353,6 +353,9 @@ Toolchain used: Node 26.12.1, npm 11.20.0, Windows (originally built with Node 2
 - **2026-11-27** — New logo in the Console theme: an N drawn as a route from an amber request node to a cool-blue response node that sends out two pulse rings, on a graphite tile (`build/icon.svg` → `build/icon.png` via `npm run build:icon`). Used for the exe/installer/portable icon (and so the shortcuts), the dev window icon and the top-bar mark. `Designer.png` is no longer referenced.
 - **2026-11-27** — UI redesign with the Hallmark *Console* theme (graphite dark; amber = request side and primary action, cool blue = response side; Host Grotesk + Atkinson Hyperlegible Mono; hairline panels, no gradients/glass/glow). Emoji and glyph icons replaced by Material Symbols (`<i class="ms" data-i="name">`, the name sits in a data attribute so it never enters `textContent`). Tests summary text is now "N passed" / "N failed" (e2e assertions for that and for the old palette/font updated). Fonts: Inter and JetBrains Mono removed, Host Grotesk, Atkinson Hyperlegible Mono and Material Symbols added. Behaviour, ids and handlers unchanged.
 - **2026-11-27** — Full redesign with the Hallmark *Ribbon* theme, two-in-the-morning colourway (blue-black night, one amber lit signal, aluminium parts lit from above, generated grain tile set as `--grain` by `initGrain()` in app.js). Fonts: Instrument Sans (display), Figtree (UI), JetBrains Mono (code); Host Grotesk and Atkinson Hyperlegible Mono removed. Recomposed: the sidebar, request and response areas are three rounded panels on the night ground; top-bar buttons grouped into machined clusters; sidebar tabs are a segmented switch with a metal cap; request/response tabs are pressed pills; the URL, method and Send sit in one recessed bed; the response reading is status, time and size as levels (figure over label); resizers are metal grips. Behaviour, ids and handlers unchanged; the only e2e edit is the font-load check now naming Figtree. Backup of the Console UI in `.hallmark/backup-console`, old screenshots in `.hallmark/shots-console`.
+- **2026-12-18** — Notifications redesigned so they are not missed. Toasts stay top-right at the original compact size (max 420 px) with: a filled status icon, a title (Success / Failed / Warning / Info), the message at 16px, a tinted background with a glowing status-coloured edge, a close button and a countdown bar. Success and info stay 5 s, warnings 8 s, errors stay until dismissed. A toast waits while the pointer is on it and while the window is unfocused (the timer starts when you come back), identical messages replace each other, and at most 5 are shown. `toast(msg,type)` is unchanged.
+- **2026-12-17** — Monaco in every code or JSON field: besides the request editors, the folder/collection pre and post scripts, the MCP connection headers (JSON) and the import box (JSON or curl, coloured by what is pasted) are now Monaco editors (`Ed.fsPre`, `Ed.fsTest`, `Ed.mcpH`, `Ed.imp`; heights `.mo-sm/.mo-md/.mo-lg`). The plain lists (insecure hosts, ports) stay textareas.
+- **2026-12-17** — JSON editor and viewer rebuilt on the Monaco Editor (CodeMirror removed). Request editors (JSON body, raw body, pre/post scripts, MCP params) are Monaco instances in the Ribbon theme (colours read from the CSS tokens at startup, JetBrains Mono, resizable height, find widget, folding). The `{{var}}` placeholders are never flagged in JSON (validation is off), scripts only report syntax errors. The response Body is one shared read-only Monaco viewer with a text model per response tab: pretty-printed JSON with folding (the expand/collapse button folds to the first level), search highlights via the filter box (a match inside a folded block unfolds it), and a JSONPath filter that shows its result in the same viewer. Replaced: the clickable JSON tree and its 1 MB cutoff (*Show as JSON tree* is gone); inline JSON in MCP tool results and stream entries is now highlighted text without folding. Ctrl+Enter, Ctrl+L, Ctrl+H, Ctrl+. and F1 keep their app meaning inside editors; Ctrl+F is the Monaco find in request editors and the response filter in the viewer. If Monaco cannot load, the editors fall back to plain text fields. e2e: response text is read through `respText()` and the large-response check now expects the formatted viewer (69 checks).
 - **2026-11-27** — Response strip while sending: the Status / Time / Size strip now shows from the moment a request starts. Time is a live counter in ms (updated every 100 ms, switching to `1m 05s` past a minute); Status and Size show a pulsing hourglass (`.pending`) until the response arrives. Previously the whole strip stayed hidden until the status existed, and the counter only ticked in whole seconds.
 - **2026-11-27** — Custom tooltips: the native `title` popup is replaced by a themed tooltip (`initTips()` in app.js, `.tip` in styles.css). While the pointer (380 ms delay) or keyboard focus is on an element its `title` is parked in `data-tip` and restored on leave, so existing `title` attributes and `el.title = ...` keep working; a trailing shortcut such as `(Ctrl+,)` is shown as a key chip; the tip flips above near the bottom edge and clamps to the window. The "Headers +N" badge (`.gh-badge`) is now circular and the globe icon in "Inherited global headers" is aligned (it was a `display: block` label ignoring `flex`).
 - **2026-11-27** — Dropdowns and response dashboard polish: every `select.inp` uses Chromium's customizable select (`appearance: base-select`, `::picker(select)`), so the open list is a themed panel with pill options instead of the native blue popup; the HTTP method list colours each method like the sidebar (GET/SSE green, POST/MCP cool, DELETE red, HEAD/OPTIONS muted) and groups MCP. The response reading is now one compact strip (status, time, size as small figures with inline labels, hairline dividers) instead of the large levels.

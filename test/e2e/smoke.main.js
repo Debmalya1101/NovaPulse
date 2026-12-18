@@ -187,12 +187,12 @@ async function run() {
   const closedPort = await new Promise(r => { const s = http.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
   await exec(`addReq();$('urlInp').value='localhost:${closedPort}/none';sendReq();`);
   await waitFor(`!$('sendBtn').disabled && $('rStat').textContent==='Error'`);
-  check('connection error shown (http:// assumed for localhost)', await exec(`return /ERR_CONNECTION_REFUSED|refused/i.test(curResp().bodyEl.innerText)`), await exec(`return curResp().bodyEl.innerText`));
+  check('connection error shown (http:// assumed for localhost)', await exec(`return /ERR_CONNECTION_REFUSED|refused/i.test(respText(curResp()))`), await exec(`return respText(curResp())`));
 
   // Timeout (requestTimeoutMs=3000 in this test config) is reported in the request's own tab
   await exec(`addReq();$('urlInp').value='${base}/slow?ms=5000';sendReq();`);
   await waitFor(`!$('sendBtn').disabled && $('rStat').textContent==='Error'`, 8000);
-  check('request timeout reported', await exec(`return /timed out after 3s/.test(curResp().bodyEl.innerText)`), await exec(`return curResp().bodyEl.innerText`));
+  check('request timeout reported', await exec(`return /timed out after 3s/.test(respText(curResp()))`), await exec(`return respText(curResp())`));
 
   // Response tabs: one per request, several in flight at once
   const tabsBefore = await exec('return respOrder.length');
@@ -209,7 +209,7 @@ async function run() {
   await waitFor(`!RESP.get('${aId}').loading`, 5000);
   check('slow request completes in its own tab', await exec(`return RESP.get('${aId}').stat.text.startsWith('200') && JSON.parse(RESP.get('${aId}').raw).slow===true && RESP.get('${bId}').raw.includes('/echo')`));
   await exec(`switchRespTab('${bId}')`);
-  check('clicking a response tab shows that response', await exec(`return $('rStat').textContent.startsWith('200') && $('rBodyHost').innerText.includes('/echo')`));
+  check('clicking a response tab shows that response', await exec(`return $('rStat').textContent.startsWith('200') && respText(curResp()).includes('/echo')`));
   await exec(`loadR('${bId}');sendReq();`);
   await waitFor(`!RESP.get('${bId}').loading`);
   check('re-sending reuses the same response tab', await exec(`return respOrder.length===${tabsBefore + 2} && respOrder.filter(i=>i==='${bId}').length===1`));
@@ -230,8 +230,8 @@ async function run() {
   await exec(`openToolIdx(0);document.querySelector('#toolParams [data-p="text"]').value='yo';await execTool();`);
   check('MCP tool execution from sidebar', /echo:yo/.test(await exec(`return $('toolResultBody').innerText`)));
   await exec(`closeM('toolModal');addMcpReq();$('mcpMSel').value='tools/call';Ed.mcpP.setValue('{"name":"echo","arguments":{"text":"{{myVar}}"}}');sendReq();`);
-  await waitFor(`!$('sendBtn').disabled && curResp().bodyEl.innerText.includes('echo:')`);
-  check('MCP Call request (SSE-framed response) with variables', /echo:fromPre/.test(await exec(`return curResp().bodyEl.innerText`)));
+  await waitFor(`!$('sendBtn').disabled && respText(curResp()).includes('echo:')`);
+  check('MCP Call request (SSE-framed response) with variables', /echo:fromPre/.test(await exec(`return respText(curResp())`)));
 
   // MCP legacy SSE transport
   await exec(`mcpDisconnect();$('mcpUrl').value='${base}/mcp-sse';document.querySelector('[name=mcpTr][value="sse"]').checked=true;await mcpConnect();`);
@@ -278,18 +278,19 @@ async function run() {
   check('endless-loop script is stopped, app stays responsive', /busy for more than 2s/.test(busy) && await exec(`return S.globals.afterBusy==='ok'`), busy);
   await exec('apiInfo=await NP.settings.update({scriptTimeoutMs:15000})');
 
-  // Large response -> plain text with a note; response search; JSONPath filter
+  // Large response -> formatted in the Monaco viewer (virtualised); response search; JSONPath filter
   await exec(`addReq();$('urlInp').value='${base}/big';Ed.pre.setValue('');sendReq();`);
   await waitFor(`!$('sendBtn').disabled && curResp() && curResp().raw`);
-  check('large response shown as plain text with a note', await exec(`return !!curResp().bodyEl.querySelector('.resp-note') && !curResp().bodyEl.querySelector('.jt-node')`));
+  check('large response is formatted in the viewer', await exec(`return curResp().model.getLanguageId()==='json' && curResp().model.getLineCount()>100000 && !curResp().bodyEl.querySelector('.resp-note')`), await exec(`return curResp().model && curResp().model.getLineCount()`));
   await exec(`$('rFilter').value='needle';applyRespFilter();`);
-  check('response text search finds and highlights matches', await exec(`return filterState.marks.length===1 && $('rFilterInfo').textContent==='1/1'`), await exec(`return $('rFilterInfo').textContent`));
+  check('response text search finds and highlights matches', await exec(`return filterState.ranges.length===1 && $('rFilterInfo').textContent==='1/1' && RV.ed.getPosition().lineNumber===RV.cur.model.getLineCount()-2`), await exec(`return $('rFilterInfo').textContent+' line '+RV.ed.getPosition().lineNumber+' of '+RV.cur.model.getLineCount()`));
   await exec(`$('rFilter').value="$[?(@.tag=='needle')].id";applyRespFilter();`);
-  check('JSONPath filter', await exec(`return $('rFilterInfo').textContent==='1 match' && $('rFilterRes').innerText.includes('29999')`), await exec(`return $('rFilterInfo').textContent`));
+  check('JSONPath filter', await exec(`return $('rFilterInfo').textContent==='1 match' && RV.ed.getModel().getValue().includes('29999')`), await exec(`return $('rFilterInfo').textContent`));
   await exec(`$('rFilter').value='';applyRespFilter();`);
+  check('clearing the filter shows the response again', await exec(`return RV.ed.getModel()===curResp().model`));
   await exec(`apiInfo=await NP.settings.update({maxResponseMB:1});sendReq();`);
   await waitFor(`!$('sendBtn').disabled && $('rStat').textContent==='Error'`);
-  check('responses above the size limit are refused', await exec(`return /larger than 1 MB/.test(curResp().bodyEl.innerText)`), await exec(`return curResp().bodyEl.innerText`));
+  check('responses above the size limit are refused', await exec(`return /larger than 1 MB/.test(respText(curResp()))`), await exec(`return respText(curResp())`));
   await exec('apiInfo=await NP.settings.update({maxResponseMB:256})');
 
   // cURL: copy, import and paste
@@ -311,7 +312,7 @@ async function run() {
 
   // Restoring response tabs
   await exec(`restoreResponses({active:'id_restored',list:[{id:'id_restored',name:'Restored',method:'GET',stat:{text:'200 OK',short:'200',color:'text-green-400'},time:'5ms',raw:'{"restored":true}'}]})`);
-  check('response tabs can be restored', await exec(`return activeRespId==='id_restored' && $('rBodyHost').innerText.includes('restored')`));
+  check('response tabs can be restored', await exec(`return activeRespId==='id_restored' && respText(curResp()).includes('restored')`));
 
   // Postman environment import
   await exec(`await impJson(JSON.stringify({name:'PmEnv',values:[{key:'k1',value:'v1',enabled:true},{key:'off',value:'x',enabled:false}],_postman_variable_scope:'environment'}))`);

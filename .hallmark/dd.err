@@ -1,0 +1,8 @@
+(node:24900) UnhandledPromiseRejectionWarning: Error: ERR_ABORTED (-3) loading 'app://novapulse/index.html'
+    at rejectAndCleanup (node:electron/js2c/browser_init:1:96230)
+    at WebContents.navigationListener (node:electron/js2c/browser_init:1:96510)
+    at WebContents.emit (node:events:514:28)
+    at Server.<anonymous> (C:\My-WorkSpace\NovaPulse-Desktop\.hallmark\shot-dd.js:37:19)
+(Use `electron --trace-warnings ...` to show where the warning was created)
+(node:24900) UnhandledPromiseRejectionWarning: Unhandled promise rejection. This error originated either by throwing inside of an async function without a catch block, or by rejecting a promise which was not handled with .catch(). To terminate the node process on unhandled promise rejection, use the CLI flag `--unhandled-rejections=strict` (see https://nodejs.org/api/cli.html#cli_unhandled_rejections_mode). (rejection id: 2)
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.

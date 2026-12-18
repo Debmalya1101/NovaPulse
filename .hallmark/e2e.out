@@ -1,7 +1,7 @@
 
 PASS  app boots
 PASS  collections loaded from API folder
-PASS  all 169 requests in the API folder loaded
+PASS  all 175 requests in the API folder loaded
 PASS  unparseable file reported, not loaded
 PASS  tokens, tailwind + fonts offline
 PASS  browsing requests does not modify collection files
@@ -43,9 +43,10 @@ PASS  inherit panel names the source
 PASS  folder/collection settings saved as standard Postman fields
 PASS  pm.sendRequest works (await and callback)
 PASS  endless-loop script is stopped, app stays responsive
-PASS  large response shown as plain text with a note
+PASS  large response is formatted in the viewer
 PASS  response text search finds and highlights matches
 PASS  JSONPath filter
+PASS  clearing the filter shows the response again
 PASS  responses above the size limit are refused
 PASS  copy as cURL
 PASS  imported cURL request sends the same request
@@ -68,4 +69,4 @@ PASS  save indicator shows saved state
 PASS  closing the window flushes state
 PASS  history and response tabs saved to the data folder
 
-68/68 checks passed. Artifacts: C:\My-WorkSpace\NovaPulse-Desktop\test\e2e\.tmp\run-1795802776312
+69/69 checks passed. Artifacts: C:\My-WorkSpace\NovaPulse-Desktop\test\e2e\.tmp\run-1797568017261

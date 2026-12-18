@@ -3,3 +3,4 @@ dist/
 src/renderer/vendor/
 test/e2e/.tmp/
 *.log
+.hallmark/*

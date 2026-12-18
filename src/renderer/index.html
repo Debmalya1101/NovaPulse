@@ -2,16 +2,15 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; img-src 'self' data: blob:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NovaPulse - API &amp; MCP Client</title>
     <meta name="description" content="NovaPulse is a desktop API and MCP client that keeps collections as Postman files in a folder you choose.">
     <link rel="stylesheet" href="vendor/fonts.css">
     <link rel="stylesheet" href="vendor/tailwind.css">
-    <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+    <link rel="stylesheet" href="vendor/monaco/vs/editor/editor.main.css">
     <link rel="stylesheet" href="styles.css">
-    <script src="vendor/codemirror/codemirror.js"></script>
-    <script src="vendor/codemirror/javascript.js"></script>
+    <script src="vendor/monaco/vs/loader.js"></script>
 </head>
 <body>
 
@@ -98,8 +97,8 @@
             <label><span class="lbl">In</span><select id="fsAkI" class="inp"><option value="header">Header</option><option value="query">Query</option></select></label>
         </div>
     </div>
-    <div id="fs-pre" class="pt-4 hidden"><p class="hint mb-2">Runs before every request inside (outermost folder first), then the request’s own pre-script.</p><textarea id="fsPre" class="inp mono h-56" spellcheck="false"></textarea></div>
-    <div id="fs-test" class="pt-4 hidden"><p class="hint mb-2">Runs after every response inside (outermost folder first), then the request’s own post-script.</p><textarea id="fsTest" class="inp mono h-56" spellcheck="false"></textarea></div>
+    <div id="fs-pre" class="pt-4 hidden"><p class="hint mb-2">Runs before every request inside (outermost folder first), then the request’s own pre-script.</p><div id="fsPre" class="mo-host mo-lg"></div></div>
+    <div id="fs-test" class="pt-4 hidden"><p class="hint mb-2">Runs after every response inside (outermost folder first), then the request’s own post-script.</p><div id="fsTest" class="mo-host mo-lg"></div></div>
     <div id="fs-vars" class="pt-4 hidden"><p class="hint mb-2">Collection variables (initial values stored in the file). Global and environment variables with the same name take precedence.</p><div id="fsVarList" class="space-y-2"></div><button onclick="addFsVar()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add variable</button></div>
     <div class="modal-foot"><button onclick="closeM('folderModal')" class="btn">Cancel</button><button onclick="saveFolderSettings()" class="btn btn-primary">Save</button></div>
 </div></div>
@@ -115,7 +114,7 @@
             <p class="hint mt-1">Imported collections are saved as new files in the API details folder</p>
             <input type="file" id="impFile" accept=".json" class="hidden" onchange="handleImpFile(event)">
         </div>
-        <textarea id="impText" class="inp mono h-28 resize-none" placeholder="Or paste JSON or a curl command"></textarea>
+        <div id="impText" class="mo-host mo-md"></div>
         <button onclick="impFromText()" class="btn btn-primary w-full">Import</button>
     </div>
 </div></div>
@@ -228,7 +227,7 @@
             </div>
         </div>
         <div><label class="lbl" for="mcpUrl">Server URL</label><input type="text" id="mcpUrl" class="inp mono" value="http://localhost:3000"></div>
-        <div><label class="lbl" for="mcpHdrs">Headers (JSON)</label><textarea id="mcpHdrs" class="inp mono h-16 resize-none" placeholder='{"Authorization":"Bearer ..."}'></textarea></div>
+        <div><span class="lbl">Headers (JSON)</span><div id="mcpHdrs" class="mo-host mo-sm"></div></div>
         <div class="flex gap-2">
             <button onclick="mcpConnect()" class="btn btn-primary flex-1"><i class="ms ms-sm" data-i="bolt" aria-hidden="true"></i>Connect</button>
             <button onclick="mcpDisconnect()" class="btn btn-danger flex-1">Disconnect</button>
@@ -367,10 +366,10 @@
                 <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="bType" value="raw" onchange="swBT()">Raw</label>
             </div>
             <div id="bNone" class="empty">No body</div>
-            <div id="bJson" class="hidden"><textarea id="bjEd"></textarea></div>
+            <div id="bJson" class="hidden"><div id="bjEd" class="mo-host"></div></div>
             <div id="bFD" class="hidden"><div id="fdList" class="space-y-2"></div><button onclick="addFD()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add</button></div>
             <div id="bUE" class="hidden"><div id="ueList" class="space-y-2"></div><button onclick="addUE()" class="add-btn"><i class="ms ms-sm" data-i="add" aria-hidden="true"></i>Add</button></div>
-            <div id="bRaw" class="hidden"><textarea id="brEd"></textarea></div>
+            <div id="bRaw" class="hidden"><div id="brEd" class="mo-host"></div></div>
         </div>
 
         <!-- AUTH with custom prefix support -->
@@ -421,8 +420,8 @@
             <div id="aKey" class="hidden space-y-3"><div><label class="lbl" for="akN">Key</label><input type="text" id="akN" class="inp mono" placeholder="X-API-Key"></div><div><label class="lbl" for="akV">Value</label><input type="text" id="akV" class="inp mono"></div><div><label class="lbl" for="akI">In</label><select id="akI" class="inp"><option value="header">Header</option><option value="query">Query</option></select></div></div>
         </div>
 
-        <div id="tp-pre" class="p-4 hidden"><div class="lbl">Pre-request script</div><p class="hint mb-3"><code>pm.variables.set/get</code> <code>pm.globals</code> <code>console.log</code> run in an isolated sandbox</p><textarea id="preEd"></textarea></div>
-        <div id="tp-test" class="p-4 hidden"><div class="lbl">Post-response script</div><p class="hint mb-3"><code>pm.response.json()</code> <code>.code</code> <code>pm.test()</code> <code>pm.expect()</code></p><textarea id="testEd"></textarea></div>
+        <div id="tp-pre" class="p-4 hidden"><div class="lbl">Pre-request script</div><p class="hint mb-3"><code>pm.variables.set/get</code> <code>pm.globals</code> <code>console.log</code> run in an isolated sandbox</p><div id="preEd" class="mo-host"></div></div>
+        <div id="tp-test" class="p-4 hidden"><div class="lbl">Post-response script</div><p class="hint mb-3"><code>pm.response.json()</code> <code>.code</code> <code>pm.test()</code> <code>pm.expect()</code></p><div id="testEd" class="mo-host"></div></div>
         <div id="tp-mcpcfg" class="p-4 hidden">
             <div class="space-y-4">
                 <div><label class="lbl" for="mcpMSel">MCP method</label><select id="mcpMSel" class="inp mono" onchange="$('mcpCustDiv').classList.toggle('hidden',this.value!=='custom')">
@@ -433,7 +432,7 @@
                     <optgroup label="Custom"><option value="custom">Custom…</option></optgroup>
                 </select></div>
                 <div id="mcpCustDiv" class="hidden"><input type="text" id="mcpCustM" aria-label="Custom MCP method" class="inp mono" placeholder="method/name"></div>
-                <div><span class="lbl">Params (JSON)</span><textarea id="mcpPEd"></textarea></div>
+                <div><span class="lbl">Params (JSON)</span><div id="mcpPEd" class="mo-host"></div></div>
                 <div><label class="lbl" for="mcpRId">Request ID</label><div class="flex gap-2"><input type="text" id="mcpRId" class="inp mono flex-1" value="1"><button onclick="$('mcpRId').value=Math.floor(Math.random()*1e5)" class="btn">Random</button></div></div>
                 <div class="panel p-4"><div class="lbl">Templates</div><div class="flex flex-wrap gap-2">
                     <button onclick="mcpTpl('init')" class="btn btn-sm">Initialize</button>
@@ -469,7 +468,7 @@
             <button class="tab hidden" data-r="rStream" id="streamBtn" onclick="swRT(this)"><span class="mcp-badge">MCP</span>Stream</button>
         </div>
         <div class="flex-1 overflow-auto resp-body">
-            <div id="rp-rBody" class="p-4"><div id="rPlc" class="empty"><p class="empty-title">No response yet</p><p class="hint mt-1">Send a request with <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>. <kbd>F1</kbd> lists every shortcut.</p></div><div id="rBodyHost"></div><div id="rFilterRes" class="hidden"></div></div>
+            <div id="rp-rBody" class="p-4"><div id="rPlc" class="empty"><p class="empty-title">No response yet</p><p class="hint mt-1">Send a request with <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>. <kbd>F1</kbd> lists every shortcut.</p></div><div id="rBodyHost"></div></div>
             <div id="rp-rHdrs" class="p-4 hidden"><table class="w-full"><thead><tr class="text-muted rule-b"><th class="text-left py-2 pr-4 font-medium">Name</th><th class="text-left py-2 font-medium">Value</th></tr></thead><tbody id="rHdrTb"></tbody></table></div>
             <div id="rp-rTests" class="p-4 hidden"><div id="rTestEl" class="space-y-2"></div></div>
             <div id="rp-rCons" class="p-4 hidden"><div class="flex justify-between items-center mb-2"><span class="sub">Console</span><button onclick="clearCons()" class="link-btn !text-xs">Clear</button></div><div id="consEl" class="mono space-y-1"></div></div>
